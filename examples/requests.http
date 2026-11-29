@@ -1,4 +1,4 @@
-# Etapa 2: servidor local iniciado com Uvicorn. Dados apenas em memória.
+# Etapa 3: servidor local iniciado com Uvicorn. Dados persistem em SQLite.
 # Pode ser usado em um cliente compatível com arquivos .http.
 
 ### Verificar a API (200)
@@ -18,6 +18,22 @@ Content-Type: application/json
 
 ### Consultar atividades (200)
 GET http://127.0.0.1:8000/activities
+
+### Concluir atividade (substitua 1 pelo ID retornado no cadastro)
+PATCH http://127.0.0.1:8000/activities/1
+Content-Type: application/json
+
+{
+  "completed": true
+}
+
+### Reabrir a mesma atividade
+PATCH http://127.0.0.1:8000/activities/1
+Content-Type: application/json
+
+{
+  "completed": false
+}
 
 ### Duração inválida (422; não cadastra)
 POST http://127.0.0.1:8000/activities

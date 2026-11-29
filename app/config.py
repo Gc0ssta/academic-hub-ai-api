@@ -8,6 +8,7 @@ from dotenv import dotenv_values
 
 ENV_FILE = Path(__file__).resolve().parents[1] / ".env"
 DEFAULT_MODEL = "gemini-3.5-flash-lite"
+DATABASE_PATH = Path(__file__).resolve().parents[1] / "academic_hub.sqlite3"
 
 
 @dataclass(frozen=True)

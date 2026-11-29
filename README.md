@@ -4,15 +4,15 @@ Planejador de estudos para um estudante, em desenvolvimento. Python calculará
 o cronograma; Gemini produzirá orientações sobre esse plano. O orçamento total
 é de **180 minutos de implementação**, com validação do usuário entre entregas.
 
-## Entrega atual: etapa 2 — primeiras rotas HTTP
+## Entrega atual: etapa 3 — SQLite e progresso
 
-FastAPI recebe e valida atividades, permite cadastro temporário e consulta em
-ordem. A documentação interativa está em `/docs`. **O armazenamento é em memória:
-reiniciar o servidor apaga as atividades e reinicia os IDs.** Use um único processo
-local; SQLite e conclusão de atividades chegam na etapa 3.
+FastAPI cadastra, consulta e atualiza a conclusão de atividades em SQLite.
+**As atividades e seus IDs permanecem após reiniciar o servidor.** A documentação
+interativa está em `/docs`. Não há geração de planos nesta entrega.
 
 Nenhum arquivo do Academic Hub original é importado, alterado ou necessário para
 executar este projeto. As rotas atuais não usam Gemini nem exigem sua chave.
+O recorte e o estado de cada regra estão em [Regras de negócio](docs/business-rules.md).
 
 ### Etapa 1 — validada
 
@@ -38,7 +38,7 @@ O ambiente `.venv` já foi criado nesta máquina. Os dois últimos comandos serv
 para reproduzir a preparação em outro computador. Não é necessário ativar o
 ambiente nem alterar a política de execução do PowerShell.
 
-## Executar e testar a API — etapa 2
+## Executar e testar a API — etapa 3
 
 Com as dependências instaladas, execute na pasta do projeto:
 
@@ -50,6 +50,13 @@ Mantenha esse terminal aberto. Uvicorn é o servidor que recebe conexões HTTP e
 encaminha os pedidos à aplicação FastAPI. `app.main:app` significa: use o objeto
 `app` do módulo `app/main.py`. Para encerrar, pressione **Ctrl+C**.
 
+Se ainda estiver executando a etapa 2, encerre o servidor e inicie com o mesmo
+comando. Os dados temporários da etapa 2 não são migrados; cadastre-os novamente.
+A partir da etapa 3, o banco `academic_hub.sqlite3` será criado na raiz deste
+projeto, independentemente da pasta de execução. Não precisa instalar um servidor
+SQLite: o módulo `sqlite3` já acompanha Python. O banco e seus arquivos auxiliares
+estão ignorados pelo Git. Não apague o arquivo se quiser preservar seus dados.
+
 Abra [a documentação interativa](http://127.0.0.1:8000/docs) no navegador. Ela é
 gerada a partir das rotas e dos modelos de dados; permite fazer pedidos à API.
 
@@ -58,6 +65,7 @@ gerada a partir das rotas e dos modelos de dados; permite fazer pedidos à API.
 | `GET /health` | Verificar se nossa API responde | `200` e `{"status":"ok"}` |
 | `POST /activities` | Cadastrar uma atividade pendente | `201` com a atividade criada |
 | `GET /activities` | Consultar atividades por posição | `200` com uma lista, inicialmente `[]` |
+| `PATCH /activities/{activity_id}` | Marcar ou desmarcar conclusão | `200` com a atividade atualizada; `404` se não existir |
 
 `GET` é usado para consultar; `POST`, para criar. Método e caminho juntos
 identificam a operação. JSON é o formato de texto usado para transportar os dados:
@@ -85,7 +93,7 @@ lembra um dicionário Python, mas é um formato de intercâmbio entre programas.
 
 Regras de entrada: título de 1 a 120 caracteres, disciplina de 1 a 80, sem espaços
 nas extremidades; tipo `video` ou `review`; duração original numérica maior que
-zero e até 1440 minutos; posição inteira positiva e única. Os limites de texto
+zero e até 1440 minutos; posição inteira positiva e única, até 9223372036854775807. Os limites de texto
 e duração são limites técnicos do MVP. Não aceitamos campos extras, números como
 texto (`"30"`) nem booleanos no lugar de números. A velocidade será aplicada
 ao planejar vídeos, nunca ao cadastrar ou alterar a duração original.
@@ -94,77 +102,126 @@ ao planejar vídeos, nunca ao cadastrar ou alterar a duração original.
 antes da posição 1, os IDs seguirão o cadastro, mas a listagem seguirá a posição.
 A ordem explícita evita empates; não há alternância automática de disciplinas.
 
-Os códigos HTTP `200`, `201`, `409` e `422` pertencem à resposta enviada ao cliente.
+Os códigos HTTP `200`, `201`, `404`, `409`, `422` e `503` pertencem à resposta enviada ao cliente.
 Eles são diferentes dos códigos de saída `0`, `1` e `2` do comando de teste Gemini.
 `/health` verifica somente esta aplicação, não disponibilidade ou autenticação do Google.
 
 Exemplos adicionais estão em `examples/requests.http`. O servidor não deve ser
-publicado abertamente: ainda é um MVP local sem autenticação e sem persistência.
+publicado abertamente: ainda é um MVP local sem autenticação.
 
-## Entenda o código da etapa 2
+## Conclusão e persistência — roteiro manual
+
+1. Cadastre uma atividade pelo exemplo anterior e anote o `id` retornado.
+2. Em **PATCH /activities/{activity_id}**, clique **Try it out**. Informe o ID no
+   campo do caminho e use este corpo:
+
+   ```json
+   {"completed": true}
+   ```
+
+3. Execute. Espere `200`, `completed: true` e a duração original preservada.
+4. Consulte **GET /activities**. A atividade continua na lista, agora concluída.
+5. Encerre o servidor com **Ctrl+C**, reinicie com o mesmo comando e consulte
+   novamente: a atividade, seu ID e a conclusão devem permanecer.
+6. Para reabrir, envie `{"completed": false}` ao mesmo endereço. Repetir uma
+   conclusão é permitido e não altera duração, ID ou posição.
+
+`PATCH` atualiza parte do recurso. Neste MVP, somente `completed` é aceito.
+Campo ausente, texto `"true"`, número `1` e campos adicionais geram `422`.
+Um ID positivo inexistente gera `404`; banco indisponível durante uma operação,
+`503`. A resposta não expõe caminhos internos do banco.
+
+Concluir uma atividade não libera sua posição. O GET mostra pendentes e
+concluídas; a exclusão das concluídas acontecerá no planejador da etapa 4.
+Não há verificação de pré-requisitos de aulas neste recorte. Consulte as
+simplificações em [Regras de negócio](docs/business-rules.md).
+
+## Entenda o código da etapa 3
 
 Fluxo: navegador → Uvicorn → FastAPI → validação Pydantic → função da rota →
-memória temporária → resposta JSON. Entrada inválida é recusada antes do cadastro.
+função de banco → SQL → SQLite → objeto de resposta → JSON.
 
 | Arquivo | Responsabilidade |
 |---|---|
-| `app/main.py` | Criar a aplicação, associar caminhos às funções e cadastrar/listar em memória |
-| `app/schemas.py` | Definir e validar os campos recebidos e devolvidos |
-| `tests/test_api.py` | Verificar cadastro, ordenação, erros, isolamento e contrato HTTP |
-| `examples/requests.http` | Guardar pedidos reproduzíveis sem credenciais |
-| `requirements*.txt` | Incluir as versões de FastAPI, Pydantic, Uvicorn e do cliente HTTP de testes |
+| `app/database.py` | Abrir conexões, inicializar tabelas, inserir, consultar e atualizar com SQL |
+| `app/schema.sql` | Definir as três tabelas, colunas, restrições e relacionamentos |
+| `app/main.py` | Receber pedidos, chamar a persistência e traduzir resultados em respostas HTTP |
+| `app/schemas.py` | Validar entrada, conclusão e resposta; não é o esquema físico do banco |
+| `app/config.py` | Definir o caminho fixo do banco local, além da configuração Gemini existente |
+| `tests/test_database.py` | Verificar restrições SQL, parâmetros, transações e chaves estrangeiras |
+| `tests/test_api.py` | Verificar contratos HTTP, conclusão e persistência em bancos temporários |
+| `docs/business-rules.md` | Rastrear origem, regras implementadas, planejadas e fora do MVP |
+| `examples/requests.http` | Exemplos de cadastro, consulta, conclusão e reabertura |
 
-**Obrigatório — entender antes de avançar:**
+Nenhuma biblioteca nova foi necessária: `sqlite3`, `contextlib`, `pathlib` e
+`typing` fazem parte da biblioteca padrão do Python. Mantivemos SQL explícito
+para tornar visíveis as operações e evitar outra camada de aprendizado agora.
 
-- `from fastapi import FastAPI` disponibiliza a classe da aplicação.
-  `FastAPI(...)` cria o objeto que organiza nossas rotas.
-- `@application.post("/activities", ...)` é um decorador que associa aquela
-  operação HTTP à função logo abaixo. `create_activity()` recebe dados já validados;
-  `list_activities()` consulta; `health()` informa que a API responde.
-- `ActivityCreate(BaseModel)` herda os recursos de validação do Pydantic.
-  Diferentemente de uma anotação Python isolada, aqui a biblioteca lê os tipos e
-  verifica os dados em execução. `Field(gt=0)` exige um valor maior que zero.
-- `Literal["video", "review"]`, importado de `typing`, limita o tipo a essas duas
-  opções. `ConfigDict` configura rejeição de campos extras e remoção de espaços.
-- `ActivityRead(ActivityCreate)` reaproveita os campos do cadastro e acrescenta
-  `id` e `completed` à resposta. É uma aplicação simples de herança entre classes.
-- `HTTPException` interrompe o cadastro com um erro HTTP intencional; usamos
-  `409` para posição ocupada. A validação de entrada gera `422` automaticamente.
+**Obrigatório — compreender antes de avançar:**
 
-**Importante — conhecer o propósito e funcionamento básico:**
+- SQLite guarda o banco em um arquivo. SQL é a linguagem de comandos usada para
+  criar tabelas e manipular seus registros. Uma tabela reúne linhas (registros)
+  e colunas (campos), como `title` e `completed`.
+- `CREATE TABLE IF NOT EXISTS` cria a estrutura apenas se ela não existir.
+  `INTEGER PRIMARY KEY` define a identificação principal; SQLite atribui o ID
+  quando fazemos INSERT sem fornecer essa coluna. Não calculamos mais `len + 1`.
+- `INSERT` cadastra; `SELECT` consulta; `UPDATE` modifica. `ORDER BY position`
+  substitui a ordenação Python anterior. `WHERE id = ?` seleciona a atividade
+  específica a atualizar, evitando alterar todas as linhas.
+- Consultas parametrizadas usam `?` e valores separados. Exemplo:
+  `connection.execute("UPDATE activities SET completed = ? WHERE id = ?", (1, 2))`.
+  Isso conclui a atividade 2. Os dados não viram comandos SQL, mesmo contendo aspas.
+- `UNIQUE` impede posições duplicadas também no banco; `CHECK` protege duração e
+  outros limites; `NOT NULL` exige valores presentes. Essas restrições complementam
+  a validação de entrada do Pydantic.
+- Uma transação confirma um conjunto de alterações quando tudo dá certo e desfaz
+  o conjunto se houver erro. Nosso `with connection` controla esse comportamento.
+  Há um teste que tenta gravar um plano e itens: um vínculo inválido desfaz ambos.
 
-- `create_app()` reúne a criação e devolve uma aplicação independente. Suas
-  funções internas conseguem acessar `activities`, o dicionário daquela aplicação.
-  Isso evita compartilhar dados entre testes. `app = create_app()` cria a instância
-  usada pelo Uvicorn.
-- `activity.model_dump()` transforma o objeto validado em dicionário. O `**` em
-  `ActivityRead(**activity.model_dump(), ...)` passa seus pares como argumentos
-  nomeados, equivalente a escrever `title=...`, `subject=...` e os demais campos.
-- `sorted(..., key=lambda activity: activity.position)` devolve uma lista ordenada.
-  A pequena função `lambda` indica que a posição é o critério de ordenação.
-- `response_model` define o formato da resposta. `status.HTTP_201_CREATED` é uma
-  constante com valor `201`, cujo nome explica sua intenção.
-- `invalid_request()` trata `RequestValidationError`, a exceção de entrada inválida.
-  `Request` representa a requisição recebida; `JSONResponse` constrói a resposta
-  HTTP. O tratamento devolve campo, motivo e tipo do erro, sem repetir os valores
-  recebidos. Isso também evita erro interno ao rejeitar números enormes como `1e999`.
-- `TestClient` faz pedidos à aplicação dentro dos testes, sem iniciar Uvicorn ou
-  chamar Gemini. Os testes da API exercitam as rotas e a validação reais.
+**Importante — conhecer propósito e funcionamento básico:**
+
+- `connect()` é nossa função que abre uma conexão por operação, habilita chaves
+  estrangeiras e fecha a conexão no `finally`, mesmo se ocorrer erro.
+  `@contextmanager` permite usar essa função com `with`; `yield` entrega a conexão
+  ao bloco e a execução retorna à função quando esse bloco termina.
+- `initialize_database()` lê `schema.sql` e executa seus comandos na inicialização.
+  Repetir a inicialização preserva os dados. É o esquema inicial, não um sistema
+  de migrações para futuras alterações de colunas.
+- `create_activity()` faz INSERT e recupera a linha por `cursor.lastrowid`.
+  `list_activities()` faz SELECT ordenado; `update_completion()` faz UPDATE e
+  devolve a linha, ou `None` se não houver o ID. `ActivityRead | None` indica essas
+  duas possibilidades de retorno; `int(completed)` converte False/True em 0/1.
+- `sqlite3.Row` permite ler colunas pelos nomes. `fetchone()` busca uma linha;
+  `fetchall()` busca todas. `dict(row)` converte a linha em dicionário;
+  `ActivityRead(**dict(row))` usa os pares como argumentos para o objeto de resposta.
+- `PositionConflict` representa a posição ocupada. A rota traduz esse erro em 409.
+  `database_unavailable()` traduz `sqlite3.OperationalError` em 503 sem expor detalhes.
+- `ActivityUpdate` valida somente `completed` como booleano estrito.
+  `PathParameter` é um apelido do `Path` do FastAPI, para não confundir com o
+  `Path` de arquivos. Ele valida o ID recebido em `/activities/{activity_id}`.
+- `create_app(database_path=...)` recebe um caminho alternativo nos testes.
+  Testes usam `tmp_path`; não leem nem alteram `academic_hub.sqlite3` do usuário.
+- `plan_items` relaciona um plano com uma atividade por suas chaves estrangeiras.
+  `PRAGMA foreign_keys = ON` ativa essa verificação em cada conexão. Essas tabelas
+  estão prontas, mas as rotas de planos ainda não foram implementadas.
 
 **Complementar — aprofundar depois:**
 
-- `Lock`, de `threading`, com `with`, impede que duas requisições reservem ao mesmo
-  tempo o mesmo ID/posição nessa memória temporária. Não é bloqueio entre processos;
-  o comando documentado usa um único processo. Na etapa 3, restrições SQL e
-  transações substituirão essa responsabilidade do armazenamento em memória.
-- Fixtures com `yield` entregam o cliente ao teste e depois permitem encerrá-lo.
-  `ThreadPoolExecutor` no teste verifica dois cadastros concorrentes na mesma posição.
-- OpenAPI é a descrição estruturada da API, disponível em `/openapi.json` e usada
-  pela página `/docs`. Detalhes do protocolo ASGI ficam para estudo posterior.
+- `lifespan`, com `@asynccontextmanager` e `async def`, é o ponto de inicialização
+  usado pelo FastAPI. O trecho anterior ao `yield` cria/verifica as tabelas antes
+  de receber pedidos. Apenas importar `app.main` não cria o banco local.
+- O contexto `with connection` não fecha sozinho a conexão SQLite: por isso há
+  `connection.close()` no `finally`. Não compartilhamos conexões entre threads.
+- A chave primária composta `(plan_id, activity_id)` impede planejar a mesma
+  atividade duas vezes no mesmo plano; a atividade pode aparecer em novos planos.
+- SQLite usa 0/1 para conclusão; a resposta Pydantic converte para booleano JSON.
+  Campos de disponibilidade e resultado da IA serão texto JSON nas tabelas; os
+  vínculos entre planos e atividades permanecem relacionais.
 
-Para entrevista: explicar método/caminho/corpo/resposta, validação antes do cadastro,
-códigos HTTP e diferença entre memória e persistência. Esta etapa ainda não comprova
-SQL, geração de planos ou integração do Gemini às rotas.
+Para entrevista: distinguir SQL de SQLite, explicar persistência, chave primária,
+chave estrangeira, consulta parametrizada e transação. Uma frase defensável:
+"Separei as rotas das consultas SQL e testei que o progresso permanece após
+reabrir a aplicação, sem alterar a duração cadastrada."
 
 ## Configure sua chave Gemini
 
@@ -248,7 +305,7 @@ git status --short
 
 Os testes verificam falta de chave, prioridade da configuração, respostas vazias
 e mensagens de falha sem exposição da credencial. A suíte da API verifica os
-cenários descritos na etapa 2. Respostas simuladas do Gemini existem
+cenários descritos nas etapas 2 e 3. Respostas simuladas do Gemini existem
 somente nos testes. O comando manual não tem modo simulado.
 
 ## Recorte aprovado e referência original
@@ -283,30 +340,37 @@ O MVP será local, sem autenticação nem publicação aberta.
 | Etapa | Orçamento planejado | Entrega |
 |---|---:|---|
 | 1 — validada | 15 min | Ambiente, configuração e validação real do Gemini |
-| 2 — atual | 25 min | FastAPI, modelos Pydantic e primeiras rotas |
-| 3 | 30 min | SQLite: cadastrar, consultar e concluir atividades |
+| 2 — validada | 25 min | FastAPI, modelos Pydantic e primeiras rotas |
+| 3 — atual | 30 min | SQLite: cadastrar, consultar e concluir atividades |
 | 4 | 30 min | Distribuição diária e testes das regras |
 | 5 | 30 min | Contexto, resposta estruturada e tratamento de falhas do Gemini |
 | 6 | 25 min | Testes essenciais da API e persistência |
 | 7 | 25 min | Fluxo manual completo, exemplos e revisão final |
 
 A validação técnica da etapa 1 foi concluída com a chamada real relatada pelo
-usuário em 29/11/2026. A etapa 2 foi autorizada; a etapa 3 aguardará validação da
-entrega atual e autorização para avançar.
+usuário em 29/11/2026. Na etapa 2, o usuário confirmou manualmente saúde, cadastro,
+consulta, rejeição de duração inválida e conflito de posição, e revisou os conceitos.
+A etapa 3 foi autorizada; a etapa 4 aguarda validação e autorização para avançar.
 Se o orçamento apertar, reduzir acabamento e métricas opcionais, preservando
 Python, FastAPI, SQL, SQLite, Gemini real e testes essenciais. O tempo de espera
 pela configuração/validação será separado do tempo de implementação.
 
-Controle atualizado em 29/11/2026: etapa 1 contabilizada em 17 minutos (15 de
-preparação e 2 de registro da validação, reservas conservadoras). A etapa 2 foi
-iniciada às 11:29, horário de São Paulo, e consumiu aproximadamente 7 minutos,
-arredondados para cima, incluindo implementação, documentação e verificação.
-Total contabilizado: **24 minutos**; saldo máximo: **156 minutos**.
-Verificação desta entrega: **31 testes aprovados** (8 da etapa 1 e 23 da API),
-dependências consistentes e arquivos locais sensíveis ignorados pelo Git.
-Também foi iniciado e encerrado um Uvicorn temporário para verificar por HTTP
-real a saúde, a página de documentação, o cadastro e a listagem. A validação
-manual e a compreensão da etapa 2 pelo usuário ainda estão pendentes.
+Controle atualizado em 29/11/2026: etapa 1 contabilizada em 17 minutos (reserva
+conservadora); etapa 2, 7 minutos; etapa 3 iniciada às 14:26, horário de São Paulo,
+contabilizada em 7 minutos com arredondamento conservador, incluindo documentação,
+verificação e commit. Total contabilizado: **31 minutos**; saldo máximo:
+**149 minutos de implementação**.
+A mentoria e a espera entre entregas são separadas do orçamento de implementação.
+O prazo final de preparação permanece 29/11/2026; o ritmo da revisão conceitual
+precisa ser considerado junto com o desenvolvimento restante.
+
+Verificação atual: **52 testes aprovados**, incluindo persistência após reabrir a
+aplicação, conclusão/reabertura, parâmetros SQL e rollback com chave estrangeira
+inválida. Dependências consistentes. Também foi verificado por HTTP real, usando
+um banco temporário, o ciclo de cadastro → conclusão → encerramento do processo →
+novo processo → recuperação dos mesmos dados → reabertura da atividade.
+O banco e o servidor do usuário não foram usados nesse teste. A validação manual
+da etapa 3 pelo usuário está pendente.
 
 ## Documentação oficial
 
@@ -317,3 +381,6 @@ manual e a compreensão da etapa 2 pelo usuário ainda estão pendentes.
 - [FastAPI: corpo das requisições](https://fastapi.tiangolo.com/tutorial/body/)
 - [FastAPI: testes](https://fastapi.tiangolo.com/tutorial/testing/)
 - [Pydantic: campos e restrições](https://docs.pydantic.dev/latest/concepts/fields/)
+- [SQLite na biblioteca padrão Python](https://docs.python.org/3.12/library/sqlite3.html)
+- [SQLite: chaves estrangeiras](https://www.sqlite.org/foreignkeys.html)
+- [FastAPI: atualizações parciais](https://fastapi.tiangolo.com/tutorial/body-updates/)
