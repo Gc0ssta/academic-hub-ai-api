@@ -4,7 +4,17 @@ Planejador de estudos para um estudante, em desenvolvimento. Python calculará
 o cronograma; Gemini produzirá orientações sobre esse plano. O orçamento total
 é de **180 minutos de implementação**, com validação do usuário entre entregas.
 
-## Entrega atual: etapa 1
+## Entrega atual: etapa 2 — primeiras rotas HTTP
+
+FastAPI recebe e valida atividades, permite cadastro temporário e consulta em
+ordem. A documentação interativa está em `/docs`. **O armazenamento é em memória:
+reiniciar o servidor apaga as atividades e reinicia os IDs.** Use um único processo
+local; SQLite e conclusão de atividades chegam na etapa 3.
+
+Nenhum arquivo do Academic Hub original é importado, alterado ou necessário para
+executar este projeto. As rotas atuais não usam Gemini nem exigem sua chave.
+
+### Etapa 1 — validada
 
 Repositório Git e ambiente virtual próprios, configuração protegida, SDK oficial
 do Gemini e comando de teste real preparados. **Chamada real validada pelo usuário
@@ -13,10 +23,6 @@ O usuário informou a mensagem de sucesso e uma orientação textual recebida do
 Gemini. A credencial foi configurada localmente e não foi compartilhada no chat.
 Os testes automatizados usam respostas simuladas; a evidência de acesso real
 é essa execução manual, separada dos oito testes locais.
-
-FastAPI, SQLite, cadastro e distribuição diária pertencem às próximas etapas.
-Não há servidor HTTP para iniciar nesta entrega. Nenhum arquivo do Academic Hub
-original é importado, alterado ou necessário para executar este projeto.
 
 ## Preparação no Windows / PowerShell
 
@@ -31,6 +37,134 @@ python -m venv .venv
 O ambiente `.venv` já foi criado nesta máquina. Os dois últimos comandos servem
 para reproduzir a preparação em outro computador. Não é necessário ativar o
 ambiente nem alterar a política de execução do PowerShell.
+
+## Executar e testar a API — etapa 2
+
+Com as dependências instaladas, execute na pasta do projeto:
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Mantenha esse terminal aberto. Uvicorn é o servidor que recebe conexões HTTP e
+encaminha os pedidos à aplicação FastAPI. `app.main:app` significa: use o objeto
+`app` do módulo `app/main.py`. Para encerrar, pressione **Ctrl+C**.
+
+Abra [a documentação interativa](http://127.0.0.1:8000/docs) no navegador. Ela é
+gerada a partir das rotas e dos modelos de dados; permite fazer pedidos à API.
+
+| Operação | Finalidade | Resposta esperada |
+|---|---|---|
+| `GET /health` | Verificar se nossa API responde | `200` e `{"status":"ok"}` |
+| `POST /activities` | Cadastrar uma atividade pendente | `201` com a atividade criada |
+| `GET /activities` | Consultar atividades por posição | `200` com uma lista, inicialmente `[]` |
+
+`GET` é usado para consultar; `POST`, para criar. Método e caminho juntos
+identificam a operação. JSON é o formato de texto usado para transportar os dados:
+lembra um dicionário Python, mas é um formato de intercâmbio entre programas.
+
+1. Em `/docs`, expanda **POST /activities** e clique **Try it out**.
+2. Substitua o corpo do pedido pelo JSON abaixo e clique **Execute**:
+
+   ```json
+   {
+     "title": "Introdução ao SQL",
+     "subject": "Banco de Dados",
+     "kind": "video",
+     "duration_minutes": 30,
+     "position": 1
+   }
+   ```
+
+3. Espere `201` com esses dados, `id: 1` (no primeiro cadastro) e
+   `completed: false`. O servidor atribui ID e conclusão inicial; não envie esses
+   campos no cadastro. Em JSON, o booleano é `false`; em Python, é `False`.
+4. Execute **GET /activities** e encontre a atividade na lista.
+5. Tente cadastrar com duração `0`: espere `422`, indicando entrada inválida.
+   Isso não altera a lista. Repetir uma posição com entrada válida retorna `409`.
+
+Regras de entrada: título de 1 a 120 caracteres, disciplina de 1 a 80, sem espaços
+nas extremidades; tipo `video` ou `review`; duração original numérica maior que
+zero e até 1440 minutos; posição inteira positiva e única. Os limites de texto
+e duração são limites técnicos do MVP. Não aceitamos campos extras, números como
+texto (`"30"`) nem booleanos no lugar de números. A velocidade será aplicada
+ao planejar vídeos, nunca ao cadastrar ou alterar a duração original.
+
+`id` identifica a atividade; `position` define sua ordem. Se cadastrar posição 2
+antes da posição 1, os IDs seguirão o cadastro, mas a listagem seguirá a posição.
+A ordem explícita evita empates; não há alternância automática de disciplinas.
+
+Os códigos HTTP `200`, `201`, `409` e `422` pertencem à resposta enviada ao cliente.
+Eles são diferentes dos códigos de saída `0`, `1` e `2` do comando de teste Gemini.
+`/health` verifica somente esta aplicação, não disponibilidade ou autenticação do Google.
+
+Exemplos adicionais estão em `examples/requests.http`. O servidor não deve ser
+publicado abertamente: ainda é um MVP local sem autenticação e sem persistência.
+
+## Entenda o código da etapa 2
+
+Fluxo: navegador → Uvicorn → FastAPI → validação Pydantic → função da rota →
+memória temporária → resposta JSON. Entrada inválida é recusada antes do cadastro.
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `app/main.py` | Criar a aplicação, associar caminhos às funções e cadastrar/listar em memória |
+| `app/schemas.py` | Definir e validar os campos recebidos e devolvidos |
+| `tests/test_api.py` | Verificar cadastro, ordenação, erros, isolamento e contrato HTTP |
+| `examples/requests.http` | Guardar pedidos reproduzíveis sem credenciais |
+| `requirements*.txt` | Incluir as versões de FastAPI, Pydantic, Uvicorn e do cliente HTTP de testes |
+
+**Obrigatório — entender antes de avançar:**
+
+- `from fastapi import FastAPI` disponibiliza a classe da aplicação.
+  `FastAPI(...)` cria o objeto que organiza nossas rotas.
+- `@application.post("/activities", ...)` é um decorador que associa aquela
+  operação HTTP à função logo abaixo. `create_activity()` recebe dados já validados;
+  `list_activities()` consulta; `health()` informa que a API responde.
+- `ActivityCreate(BaseModel)` herda os recursos de validação do Pydantic.
+  Diferentemente de uma anotação Python isolada, aqui a biblioteca lê os tipos e
+  verifica os dados em execução. `Field(gt=0)` exige um valor maior que zero.
+- `Literal["video", "review"]`, importado de `typing`, limita o tipo a essas duas
+  opções. `ConfigDict` configura rejeição de campos extras e remoção de espaços.
+- `ActivityRead(ActivityCreate)` reaproveita os campos do cadastro e acrescenta
+  `id` e `completed` à resposta. É uma aplicação simples de herança entre classes.
+- `HTTPException` interrompe o cadastro com um erro HTTP intencional; usamos
+  `409` para posição ocupada. A validação de entrada gera `422` automaticamente.
+
+**Importante — conhecer o propósito e funcionamento básico:**
+
+- `create_app()` reúne a criação e devolve uma aplicação independente. Suas
+  funções internas conseguem acessar `activities`, o dicionário daquela aplicação.
+  Isso evita compartilhar dados entre testes. `app = create_app()` cria a instância
+  usada pelo Uvicorn.
+- `activity.model_dump()` transforma o objeto validado em dicionário. O `**` em
+  `ActivityRead(**activity.model_dump(), ...)` passa seus pares como argumentos
+  nomeados, equivalente a escrever `title=...`, `subject=...` e os demais campos.
+- `sorted(..., key=lambda activity: activity.position)` devolve uma lista ordenada.
+  A pequena função `lambda` indica que a posição é o critério de ordenação.
+- `response_model` define o formato da resposta. `status.HTTP_201_CREATED` é uma
+  constante com valor `201`, cujo nome explica sua intenção.
+- `invalid_request()` trata `RequestValidationError`, a exceção de entrada inválida.
+  `Request` representa a requisição recebida; `JSONResponse` constrói a resposta
+  HTTP. O tratamento devolve campo, motivo e tipo do erro, sem repetir os valores
+  recebidos. Isso também evita erro interno ao rejeitar números enormes como `1e999`.
+- `TestClient` faz pedidos à aplicação dentro dos testes, sem iniciar Uvicorn ou
+  chamar Gemini. Os testes da API exercitam as rotas e a validação reais.
+
+**Complementar — aprofundar depois:**
+
+- `Lock`, de `threading`, com `with`, impede que duas requisições reservem ao mesmo
+  tempo o mesmo ID/posição nessa memória temporária. Não é bloqueio entre processos;
+  o comando documentado usa um único processo. Na etapa 3, restrições SQL e
+  transações substituirão essa responsabilidade do armazenamento em memória.
+- Fixtures com `yield` entregam o cliente ao teste e depois permitem encerrá-lo.
+  `ThreadPoolExecutor` no teste verifica dois cadastros concorrentes na mesma posição.
+- OpenAPI é a descrição estruturada da API, disponível em `/openapi.json` e usada
+  pela página `/docs`. Detalhes do protocolo ASGI ficam para estudo posterior.
+
+Para entrevista: explicar método/caminho/corpo/resposta, validação antes do cadastro,
+códigos HTTP e diferença entre memória e persistência. Esta etapa ainda não comprova
+SQL, geração de planos ou integração do Gemini às rotas.
 
 ## Configure sua chave Gemini
 
@@ -100,7 +234,7 @@ commit não remove a credencial do histórico.
 - **Commit** registra uma entrega no histórico local. Publicar no GitHub é outra operação.
 
 O arquivo `app/config.py` lê a configuração. `app/check_gemini.py` faz a chamada.
-A futura FastAPI receberá pedidos do usuário; o Gemini continuará sendo uma API
+FastAPI já recebe pedidos do usuário; o Gemini continuará sendo uma API
 externa consultada pelo nosso código. Orientações geradas exigem leitura crítica.
 
 ## Verificação local, sem gastar chamadas
@@ -113,7 +247,8 @@ git status --short
 ```
 
 Os testes verificam falta de chave, prioridade da configuração, respostas vazias
-e mensagens de falha sem exposição da credencial. Respostas simuladas existem
+e mensagens de falha sem exposição da credencial. A suíte da API verifica os
+cenários descritos na etapa 2. Respostas simuladas do Gemini existem
 somente nos testes. O comando manual não tem modo simulado.
 
 ## Recorte aprovado e referência original
@@ -147,8 +282,8 @@ O MVP será local, sem autenticação nem publicação aberta.
 
 | Etapa | Orçamento planejado | Entrega |
 |---|---:|---|
-| 1 — atual | 15 min | Ambiente, configuração e validação real do Gemini |
-| 2 | 25 min | FastAPI, modelos Pydantic e primeiras rotas |
+| 1 — validada | 15 min | Ambiente, configuração e validação real do Gemini |
+| 2 — atual | 25 min | FastAPI, modelos Pydantic e primeiras rotas |
 | 3 | 30 min | SQLite: cadastrar, consultar e concluir atividades |
 | 4 | 30 min | Distribuição diária e testes das regras |
 | 5 | 30 min | Contexto, resposta estruturada e tratamento de falhas do Gemini |
@@ -156,17 +291,22 @@ O MVP será local, sem autenticação nem publicação aberta.
 | 7 | 25 min | Fluxo manual completo, exemplos e revisão final |
 
 A validação técnica da etapa 1 foi concluída com a chamada real relatada pelo
-usuário em 29/11/2026. A etapa 2 aguarda sua autorização para avançar.
+usuário em 29/11/2026. A etapa 2 foi autorizada; a etapa 3 aguardará validação da
+entrega atual e autorização para avançar.
 Se o orçamento apertar, reduzir acabamento e métricas opcionais, preservando
 Python, FastAPI, SQL, SQLite, Gemini real e testes essenciais. O tempo de espera
 pela configuração/validação será separado do tempo de implementação.
 
-Controle atualizado em 29/11/2026: para contabilização conservadora, a preparação
-ocupa o bloco inicial de 15 minutos, com mais 2 minutos reservados ao registro da
-validação e revisão documental; restam **no máximo 163 minutos** de implementação.
-Esse débito é uma reserva de orçamento, não uma medição exata de tempo.
-Verificação desta entrega: 8 testes aprovados,
+Controle atualizado em 29/11/2026: etapa 1 contabilizada em 17 minutos (15 de
+preparação e 2 de registro da validação, reservas conservadoras). A etapa 2 foi
+iniciada às 11:29, horário de São Paulo, e consumiu aproximadamente 7 minutos,
+arredondados para cima, incluindo implementação, documentação e verificação.
+Total contabilizado: **24 minutos**; saldo máximo: **156 minutos**.
+Verificação desta entrega: **31 testes aprovados** (8 da etapa 1 e 23 da API),
 dependências consistentes e arquivos locais sensíveis ignorados pelo Git.
+Também foi iniciado e encerrado um Uvicorn temporário para verificar por HTTP
+real a saúde, a página de documentação, o cadastro e a listagem. A validação
+manual e a compreensão da etapa 2 pelo usuário ainda estão pendentes.
 
 ## Documentação oficial
 
@@ -174,3 +314,6 @@ dependências consistentes e arquivos locais sensíveis ignorados pelo Git.
 - [Chaves da API Gemini](https://ai.google.dev/gemini-api/docs/api-key)
 - [Modelo configurado](https://ai.google.dev/gemini-api/docs/models/gemini-3.5-flash-lite)
 - [Ambientes virtuais Python](https://docs.python.org/3.12/library/venv.html)
+- [FastAPI: corpo das requisições](https://fastapi.tiangolo.com/tutorial/body/)
+- [FastAPI: testes](https://fastapi.tiangolo.com/tutorial/testing/)
+- [Pydantic: campos e restrições](https://docs.pydantic.dev/latest/concepts/fields/)

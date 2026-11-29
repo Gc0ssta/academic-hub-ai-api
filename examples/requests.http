@@ -1,0 +1,32 @@
+# Etapa 2: servidor local iniciado com Uvicorn. Dados apenas em memória.
+# Pode ser usado em um cliente compatível com arquivos .http.
+
+### Verificar a API (200)
+GET http://127.0.0.1:8000/health
+
+### Cadastrar vídeo (201 na primeira execução; 409 se a posição já existir)
+POST http://127.0.0.1:8000/activities
+Content-Type: application/json
+
+{
+  "title": "Introdução ao SQL",
+  "subject": "Banco de Dados",
+  "kind": "video",
+  "duration_minutes": 30,
+  "position": 1
+}
+
+### Consultar atividades (200)
+GET http://127.0.0.1:8000/activities
+
+### Duração inválida (422; não cadastra)
+POST http://127.0.0.1:8000/activities
+Content-Type: application/json
+
+{
+  "title": "Revisão SQL",
+  "subject": "Banco de Dados",
+  "kind": "review",
+  "duration_minutes": 0,
+  "position": 2
+}
