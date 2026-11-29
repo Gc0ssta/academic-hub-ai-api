@@ -9,9 +9,13 @@ from fastapi import Path as PathParameter
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app import database
+from app import database, gemini
+from app.planner import build_plan
 from app.config import DATABASE_PATH
-from app.schemas import ActivityCreate, ActivityRead, ActivityUpdate, SQLITE_MAX_INTEGER
+from app.schemas import (
+    ActivityCreate, ActivityRead, ActivityUpdate, StudyPlanCreate, StudyPlanRead,
+    SQLITE_MAX_INTEGER,
+)
 
 
 def create_app(database_path: Path = DATABASE_PATH) -> FastAPI:
@@ -23,11 +27,12 @@ def create_app(database_path: Path = DATABASE_PATH) -> FastAPI:
 
     application = FastAPI(
         title="Academic Hub AI",
-        version="0.3.0",
+        version="0.5.0",
         lifespan=lifespan,
         description=(
-            "Etapa 3: cadastro, consulta e conclusão de atividades em SQLite. "
-            "Os dados permanecem após reiniciar. Uso local, sem autenticação."
+            "Planos calculados em Python, orientações reais do Gemini e persistência SQLite. "
+            "Se a IA falhar, o plano permanece disponível com ai.status=unavailable. "
+            "Uso local, sem autenticação."
         ),
     )
 
@@ -87,6 +92,30 @@ def create_app(database_path: Path = DATABASE_PATH) -> FastAPI:
         if updated is None:
             raise HTTPException(status_code=404, detail="Atividade não encontrada.")
         return updated
+
+    @application.post(
+        "/study-plans", response_model=StudyPlanRead,
+        status_code=status.HTTP_201_CREATED, tags=["Planos"],
+    )
+    def create_study_plan(request: StudyPlanCreate) -> StudyPlanRead:
+        """Calcula e salva um novo plano, mesmo se as orientações ficarem indisponíveis."""
+        activities = database.list_activities(database_path)
+        plan = build_plan(activities, request)
+        ai = gemini.generate_guidance(plan, activities)
+        return database.save_study_plan(database_path, plan, ai)
+
+    @application.get(
+        "/study-plans/{plan_id}", response_model=StudyPlanRead, tags=["Planos"],
+        responses={404: {"description": "Plano não encontrado."}},
+    )
+    def get_study_plan(
+        plan_id: int = PathParameter(gt=0, le=SQLITE_MAX_INTEGER),
+    ) -> StudyPlanRead:
+        """Consulta o resultado salvo, sem recalcular ou fazer outra chamada à IA."""
+        saved = database.get_study_plan(database_path, plan_id)
+        if saved is None:
+            raise HTTPException(status_code=404, detail="Plano não encontrado.")
+        return saved
 
     return application
 

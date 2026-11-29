@@ -1,20 +1,20 @@
 # Academic Hub AI
 
-Planejador de estudos para um estudante, em desenvolvimento. Python calculará
-o cronograma; Gemini produzirá orientações sobre esse plano. O orçamento total
+Planejador de estudos para um estudante, em desenvolvimento. Python calcula
+o cronograma; Gemini produz orientações sobre esse plano. O orçamento total
 é de **180 minutos de implementação**, com validação do usuário entre entregas.
 
-## Entrega atual: etapa 4 — distribuição diária em Python
+## Entrega atual: etapa 5 — plano com Gemini e persistência
 
-FastAPI cadastra, consulta e atualiza a conclusão de atividades em SQLite.
-**As atividades e seus IDs permanecem após reiniciar o servidor.** A documentação
-interativa está em `/docs`. O cálculo de planos já está implementado como função
-Python, com demonstração local. Sua integração às rotas, ao banco e ao Gemini
-acontecerá na etapa 5; a API continua na versão 0.3.0, pois suas rotas não mudaram.
+A API 0.5.0 cadastra atividades, atualiza progresso e gera planos de até sete dias.
+Python distribui as pendências; Gemini recebe o cronograma e gera orientações
+estruturadas. SQLite salva plano, itens e resultado da IA em uma transação.
+Se a IA falhar, o plano é salvo com `ai.status: "unavailable"` e orientação nula.
 
 Nenhum arquivo do Academic Hub original é importado, alterado ou necessário para
-executar este projeto. As rotas atuais não usam Gemini nem exigem sua chave.
-O recorte e o estado de cada regra estão em [Regras de negócio](docs/business-rules.md).
+executar este projeto. A chave fica apenas na configuração local. Somente a geração
+de planos com itens elegíveis tenta acessar o Gemini; cadastro e consulta são locais.
+O recorte está em [Regras de negócio](docs/business-rules.md).
 
 ### Etapa 1 — validada
 
@@ -40,7 +40,7 @@ O ambiente `.venv` já foi criado nesta máquina. Os dois últimos comandos serv
 para reproduzir a preparação em outro computador. Não é necessário ativar o
 ambiente nem alterar a política de execução do PowerShell.
 
-## Executar e testar a API — etapa 3
+## Executar e testar a API
 
 Com as dependências instaladas, execute na pasta do projeto:
 
@@ -205,7 +205,7 @@ para tornar visíveis as operações e evitar outra camada de aprendizado agora.
   Testes usam `tmp_path`; não leem nem alteram `academic_hub.sqlite3` do usuário.
 - `plan_items` relaciona um plano com uma atividade por suas chaves estrangeiras.
   `PRAGMA foreign_keys = ON` ativa essa verificação em cada conexão. Essas tabelas
-  estão prontas, mas as rotas de planos ainda não foram implementadas.
+  são utilizadas pelas rotas de planos implementadas na etapa 5.
 
 **Complementar — aprofundar depois:**
 
@@ -316,6 +316,141 @@ um encaixe respeitando a sequência, e por que o cronograma é calculado por Pyt
 em vez de depender das contas de uma LLM. Os testes incluem um cenário do backlog
 original e verificam que a entrada é preservada.
 
+## Etapa 5 — gerar e consultar um plano com IA
+
+Reinicie o servidor pelo comando já documentado e atualize `/docs`. Não apague o
+banco: o esquema existente é reutilizado e as atividades permanecem.
+
+1. Consulte **GET /activities**. É necessário ter uma atividade pendente que caiba
+   na disponibilidade. Se a atividade de teste estiver concluída, use PATCH com
+   `{"completed": false}` no ID correto, ou cadastre outra atividade fictícia.
+2. Em **POST /study-plans**, clique **Try it out** e envie:
+
+   ```json
+   {
+     "objective": "Aprender SELECT e WHERE com exemplos simples",
+     "speed": 2,
+     "availability": [
+       {"date": "2026-11-29", "minutes": 30},
+       {"date": "2026-11-30", "minutes": 20}
+     ]
+   }
+   ```
+
+3. Espere `201`, um `id` de plano, `days`, `unscheduled_activity_ids` e `ai`.
+   `201` significa **plano salvo**, não garante sucesso da IA. Confira `ai.status`.
+4. Com IA disponível, `ai.guidance.summary` contém o resumo e `tips` contém dicas
+   com `activity_id` e `advice`. São orientações reais recebidas e validadas.
+5. Informe o ID retornado em **GET /study-plans/{plan_id}**. O `200` devolve o
+   resultado salvo, sem nova chamada ao Gemini. Plano inexistente retorna `404`.
+6. Conclua uma atividade e gere outro plano: o novo exclui a concluída; o anterior
+   continua igual. Cada POST cria um novo ID, mesmo com entrada repetida.
+
+Use dados fictícios: objetivo, títulos e disciplinas das atividades planejadas
+serão enviados ao Google. A chave não entra no contexto enviado ao modelo.
+Sem itens planejados, não fazemos chamada externa. Não há conteúdo de IA inventado
+para substituir uma resposta ausente.
+
+### Falhas e limites da chamada
+
+| `ai.reason` quando indisponível | Significado |
+|---|---|
+| `no_scheduled_activities` | Nenhuma atividade entrou no plano; nenhuma chamada feita |
+| `context_limit` | Mais de 50 itens planejados ou contexto acima de 30.000 bytes; nenhuma chamada feita |
+| `missing_configuration` | Chave/configuração local ausente ou ilegível; nenhuma chamada feita |
+| `rate_limit` | Provedor retornou limite de uso (429) |
+| `request_failed` | Falha de conexão, timeout, acesso recusado ou outra falha do SDK/provedor |
+| `invalid_response` | Texto vazio, JSON inválido, campos/tipos/IDs incorretos ou resposta acima do limite |
+
+O cronograma permanece disponível, com `guidance: null`. Corrija a causa e faça
+um novo POST para uma nova tentativa. GET nunca tenta novamente. Não há repetição
+automática de chamadas; timeout de 30 segundos por requisição e limite de 4096
+tokens de saída. O consumo da conta é independente do orçamento de implementação.
+
+A validação exige resumo de até 1000 caracteres e de 1 a 50 dicas de até 500
+caracteres. IDs devem pertencer ao plano, sem repetições. Campos extras que tentem
+alterar datas ou minutos são rejeitados; as orientações nunca são aplicadas ao
+cronograma. Não é obrigatório gerar uma dica para cada item.
+
+Validar a estrutura **não comprova a correção pedagógica do texto**. As instruções
+separam o papel do sistema dos textos do usuário, mas não garantem resistência
+absoluta a instruções maliciosas. Leia criticamente as orientações. O modelo não
+possui ferramentas de alteração do banco e não controla o planejamento.
+
+### Arquivos, funções e fluxo da etapa 5
+
+Fluxo: POST → validação → atividades do SQLite → `build_plan()` →
+`generate_guidance()` → validação da resposta → transação do plano/itens → JSON.
+A conexão de leitura do banco é fechada antes da chamada externa. O plano reflete
+as atividades lidas no início; alterações de progresso feitas durante a chamada
+serão consideradas na próxima geração.
+
+| Arquivo | Responsabilidade adicionada |
+|---|---|
+| `app/gemini.py` | Montar contexto limitado, chamar o SDK e validar orientações, tratando falhas |
+| `app/main.py` | Coordenar POST /study-plans e GET /study-plans/{plan_id} |
+| `app/schemas.py` | Definir `ActivityAdvice`, `Guidance`, `AIResult` e `StudyPlanRead` |
+| `app/database.py` | Salvar plano/itens atomicamente e reconstruir a resposta persistida |
+| `tests/test_gemini.py` | Verificar contexto, formato, IDs, métricas e falhas com SDK simulado |
+| `tests/test_study_plans.py` | Verificar geração, recuperação, novo progresso e rollback por HTTP/SQL |
+| `examples/requests.http` | Pedidos de geração e consulta reproduzíveis |
+
+**Obrigatório — compreender antes de avançar:**
+
+- `build_context()` seleciona somente as atividades presentes no cronograma, além
+  do objetivo e dos dias. Concluídas e pendências sem espaço não enviam seus textos;
+  enviamos apenas a quantidade de itens sem espaço. Não há histórico de conversa.
+- `system_instruction` contém orientações fixas da aplicação. `contents` contém
+  JSON com dados do usuário e do plano. Essa separação ajuda a identificar dados
+  como dados, sem misturá-los às instruções fixas.
+- `Guidance.model_json_schema()` descreve o formato esperado para o Google.
+  `Guidance.model_validate_json()` verifica novamente a resposta no Python.
+  `validate_guidance()` também verifica se os IDs pertencem ao plano e são únicos.
+- `generate_guidance()` devolve `AIResult`, com `status`, motivo e orientação.
+  Falha da IA não é falha do cálculo. Um erro no banco, porém, impede confirmar
+  que o plano foi salvo: nessa situação não devolvemos sucesso de criação.
+- `save_study_plan()` grava o cabeçalho e todos os itens na mesma transação.
+  `get_study_plan()` lê o resultado histórico, sem chamar IA ou recalcular.
+
+**Importante — conhecer propósito e funcionamento básico:**
+
+- `json.dumps()` transforma dicionários em texto JSON; `json.loads()` faz o caminho
+  inverso. `ensure_ascii=False` preserva acentos; `allow_nan=False` recusa números
+  que não pertencem ao formato JSON. `encode("utf-8")` permite medir bytes.
+- `perf_counter()`, de `time`, mede o tempo decorrido; a diferença é gravada em
+  milissegundos. `input_tokens` e `output_tokens` vêm dos contadores do provedor.
+  Sem contador, o valor é `null`, não um zero inventado. Tokens de saída registrados
+  são os de candidatos retornados; não representam necessariamente todo o consumo
+  faturável, que pode incluir raciocínio e outros componentes.
+- `getattr(objeto, nome, None)` lê um atributo ou devolve None se ele não existir.
+  `token_count()` aceita somente contadores inteiros válidos.
+- `set` reúne IDs únicos. A comparação `ids_recebidos <= ids_permitidos` verifica
+  se todos os IDs recebidos pertencem ao conjunto permitido.
+- `executemany()` executa um INSERT parametrizado para vários itens. O JOIN na
+  leitura relaciona os itens às atividades, cuja posição não é editável neste MVP.
+- `availability_json` guarda as capacidades efetivas (arredondadas) por data;
+  `unscheduled_ids_json` guarda os IDs sem espaço. `ai_response_json` guarda o
+  envelope validado completo, incluindo motivo da indisponibilidade. A saída não
+  armazena payload bruto, prompt ou chave. `created_at` é expresso em UTC, com `Z`.
+
+**Complementar:** detalhes do JSON Schema, anotações `Literal`, latência e consumo
+não precisam ser decorados. Conheça seu propósito e localize-os no código. A ordem
+cronológica e os totais do plano salvo são reconstruídos pelos itens persistidos,
+sem aplicar o progresso atual; os minutos permanecem os da geração original.
+
+Para entrevista: explicar por que `201` pode coexistir com IA indisponível, por que
+GET não chama o Gemini e como evitamos aceitar IDs inventados ou alterar o cronograma.
+
+### Evidência real desta entrega
+
+Em 29/11/2026 foi executado o fluxo pela aplicação FastAPI (TestClient), usando
+atividades fictícias e um SQLite temporário, com chamada externa real ao Gemini.
+Resultado: HTTP 201, `ai.status: available`, modelo `gemini-3.5-flash-lite`, plano
+com vídeo de 15 minutos, 269 tokens de entrada, 107 de saída e aproximadamente
+2,1 segundos na chamada/validação. O GET e a reabertura da aplicação recuperaram o
+mesmo resultado. Esses números descrevem somente essa execução, não uma garantia.
+O banco real do usuário foi preservado; a chave foi lida localmente pelo programa.
+
 ## Configure sua chave Gemini
 
 1. Abra a [página de chaves do Google AI Studio](https://aistudio.google.com/apikey)
@@ -410,7 +545,7 @@ backlog em `docs/backlog-terminal.md`, cálculos, planejamento, progresso,
 dependências de desenvolvimento e testes de planejamento. Nenhum código do
 original foi copiado nesta etapa; as regras servirão de referência para funções futuras.
 
-O MVP preservará duração original, conclusão separada, IDs estáveis, velocidade
+O MVP preserva duração original, conclusão separada, IDs estáveis, velocidade
 apenas nos vídeos, atividades inteiras, capacidade diária e sequência sem saltos.
 A distribuição diária ainda não está implementada no original consultado.
 
@@ -421,7 +556,7 @@ não haverá inferência automática desses vínculos. Alternância de disciplin
 projetos, provas, prazos, antecipação, rotina semanal e controle de minutos já
 consumidos hoje ficam fora do MVP. A passagem de um dia não conclui atividades.
 
-Arquitetura planejada: FastAPI → validação Pydantic → SQLite com SQL explícito →
+Arquitetura implementada: FastAPI → validação Pydantic → SQLite com SQL explícito →
 planejador Python → Gemini → validação da resposta → persistência.
 Tabelas: `activities`, `study_plans`, `plan_items`, com chaves estrangeiras,
 consultas parametrizadas e transação para plano e itens. Em falha da IA, o plano
@@ -435,8 +570,8 @@ O MVP será local, sem autenticação nem publicação aberta.
 | 1 — validada | 15 min | Ambiente, configuração e validação real do Gemini |
 | 2 — validada | 25 min | FastAPI, modelos Pydantic e primeiras rotas |
 | 3 — validada | 30 min | SQLite: cadastrar, consultar e concluir atividades |
-| 4 — atual | 30 min | Distribuição diária e testes das regras |
-| 5 | 30 min | Contexto, resposta estruturada e tratamento de falhas do Gemini |
+| 4 — validada | 30 min | Distribuição diária e testes das regras |
+| 5 — atual | 30 min | Contexto, resposta estruturada e tratamento de falhas do Gemini |
 | 6 | 25 min | Testes essenciais da API e persistência |
 | 7 | 25 min | Fluxo manual completo, exemplos e revisão final |
 
@@ -444,22 +579,25 @@ A validação técnica da etapa 1 foi concluída com a chamada real relatada pel
 usuário em 29/11/2026. Na etapa 2, o usuário confirmou manualmente saúde, cadastro,
 consulta, rejeição de duração inválida e conflito de posição, e revisou os conceitos.
 Na etapa 3, o usuário confirmou cadastro, conclusão e recuperação após reiniciar,
-e revisou SQL, restrições e transações. A etapa 4 foi autorizada; a etapa 5
-aguarda validação desta entrega e autorização para avançar.
+e revisou SQL, restrições e transações. Na etapa 4, confirmou o exemplo e explicou
+sequência, atividades inteiras e separação entre cálculo e IA. A etapa 5 foi
+autorizada; as etapas 6 e 7 aguardam validação e autorização para avançar.
 Se o orçamento apertar, reduzir acabamento e métricas opcionais, preservando
 Python, FastAPI, SQL, SQLite, Gemini real e testes essenciais. O tempo de espera
 pela configuração/validação será separado do tempo de implementação.
 
-Controle atualizado em 29/11/2026: etapas anteriores contabilizadas em 31 minutos
-(17 + 7 + 7). A etapa 4 foi iniciada às 14:59, horário de São Paulo, e contabilizada
-em 5 minutos, com arredondamento conservador, incluindo documentação, verificação
-e commit. Total contabilizado: **36 minutos**; saldo máximo: **144 minutos**.
-Mentoria e espera entre entregas
-são separadas do orçamento de implementação. Prazo final de preparação: 29/11/2026.
+Controle atualizado em 29/11/2026: etapas anteriores contabilizadas em 36 minutos
+(17 + 7 + 7 + 5). Etapa 5 iniciada às 19:02, horário de São Paulo, contabilizada em
+10 minutos com arredondamento conservador, incluindo documentação, testes, chamada
+real e commit. Total contabilizado: **46 minutos**; saldo máximo: **134 minutos**.
+Mentoria e espera entre entregas são
+separadas do orçamento de implementação. Prazo de preparação: final de 29/11/2026.
+Como as revisões conceituais também consomem o tempo disponível até o prazo,
+priorizar o fluxo principal e a defesa técnica nas próximas conversas.
 
-Verificação atual: **87 testes aprovados**, sendo 35 do planejador; exemplo local
-executado com sucesso e dependências consistentes. A validação manual da etapa 4
-pelo usuário está pendente. Não houve acesso ao banco do usuário nem à API Gemini.
+Verificação atual: **124 testes aprovados**, dependências consistentes e chamada
+estruturada real validada conforme registro acima. Testes automatizados usam SDK
+simulado e bancos temporários. A validação manual da etapa 5 pelo usuário está pendente.
 
 ## Documentação oficial
 
@@ -473,3 +611,4 @@ pelo usuário está pendente. Não houve acesso ao banco do usuário nem à API 
 - [SQLite na biblioteca padrão Python](https://docs.python.org/3.12/library/sqlite3.html)
 - [SQLite: chaves estrangeiras](https://www.sqlite.org/foreignkeys.html)
 - [FastAPI: atualizações parciais](https://fastapi.tiangolo.com/tutorial/body-updates/)
+- [Gemini: saída estruturada](https://ai.google.dev/gemini-api/docs/structured-output)

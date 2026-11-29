@@ -1,4 +1,4 @@
-# Etapa 3: servidor local iniciado com Uvicorn. Dados persistem em SQLite.
+# Etapa 5: servidor local iniciado com Uvicorn. Dados persistem em SQLite.
 # Pode ser usado em um cliente compatível com arquivos .http.
 
 ### Verificar a API (200)
@@ -46,3 +46,20 @@ Content-Type: application/json
   "duration_minutes": 0,
   "position": 2
 }
+
+### Gerar e salvar plano (201; pode consumir uma chamada Gemini)
+# Certifique-se de que a atividade 1 está pendente (completed: false).
+POST http://127.0.0.1:8000/study-plans
+Content-Type: application/json
+
+{
+  "objective": "Aprender SELECT e WHERE com exemplos simples",
+  "speed": 2,
+  "availability": [
+    {"date": "2026-11-29", "minutes": 30},
+    {"date": "2026-11-30", "minutes": 20}
+  ]
+}
+
+### Consultar o plano salvo (substitua 1 pelo ID retornado; não chama Gemini)
+GET http://127.0.0.1:8000/study-plans/1

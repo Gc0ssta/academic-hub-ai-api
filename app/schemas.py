@@ -82,3 +82,38 @@ class StudyPlanPreview(BaseModel):
     speed: float
     days: list[PlannedDay]
     unscheduled_activity_ids: list[int]
+
+
+class ActivityAdvice(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    activity_id: int = Field(gt=0)
+    advice: str = Field(min_length=1, max_length=500)
+
+
+class Guidance(BaseModel):
+    """A IA só pode fornecer texto e referências, nunca editar o cronograma."""
+
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+    summary: str = Field(min_length=1, max_length=1000)
+    tips: list[ActivityAdvice] = Field(min_length=1, max_length=50)
+
+
+class AIResult(BaseModel):
+    status: Literal["available", "unavailable"]
+    reason: Literal[
+        "no_scheduled_activities", "context_limit", "missing_configuration",
+        "rate_limit", "request_failed", "invalid_response",
+    ] | None = None
+    guidance: Guidance | None = None
+    model: str | None = None
+    latency_ms: float | None = None
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+
+
+class StudyPlanRead(StudyPlanPreview):
+    id: int
+    created_at: str
+    ai: AIResult

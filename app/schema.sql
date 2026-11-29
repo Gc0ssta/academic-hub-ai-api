@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS activities (
     completed INTEGER NOT NULL DEFAULT 0 CHECK(completed IN (0, 1))
 );
 
--- As tabelas abaixo serão utilizadas pelas rotas de planos nas próximas etapas.
+-- Plano gerado e seus itens; o progresso futuro não recalcula este registro.
 CREATE TABLE IF NOT EXISTS study_plans (
     id INTEGER PRIMARY KEY,
     objective TEXT NOT NULL CHECK(length(trim(objective)) > 0),

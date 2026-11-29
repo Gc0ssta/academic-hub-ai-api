@@ -1,11 +1,15 @@
 """Persistência SQLite com SQL explícito e uma conexão por operação."""
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from app.schemas import ActivityCreate, ActivityRead
+from app.schemas import (
+    ActivityCreate, ActivityRead, AIResult, PlannedDay, PlannedItem,
+    StudyPlanPreview, StudyPlanRead,
+)
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
 
@@ -72,3 +76,64 @@ def update_completion(
             "SELECT * FROM activities WHERE id = ?", (activity_id,),
         ).fetchone()
         return ActivityRead(**dict(row))
+
+
+def _read_study_plan(connection: sqlite3.Connection, plan_id: int) -> StudyPlanRead | None:
+    row = connection.execute("SELECT * FROM study_plans WHERE id = ?", (plan_id,)).fetchone()
+    if row is None:
+        return None
+    items = connection.execute(
+        """SELECT pi.activity_id, pi.planned_date, pi.planned_minutes
+           FROM plan_items AS pi JOIN activities AS a ON a.id = pi.activity_id
+           WHERE pi.plan_id = ? ORDER BY pi.planned_date, a.position""", (plan_id,),
+    ).fetchall()
+    days = []
+    for availability in json.loads(row["availability_json"]):
+        daily_items = [
+            PlannedItem(activity_id=item["activity_id"], planned_minutes=item["planned_minutes"])
+            for item in items if item["planned_date"] == availability["date"]
+        ]
+        used = sum(round(item.planned_minutes * 100) for item in daily_items)
+        capacity = round(availability["minutes"] * 100)
+        days.append(PlannedDay(
+            date=availability["date"], available_minutes=capacity / 100,
+            planned_minutes=used / 100, remaining_minutes=(capacity - used) / 100,
+            items=daily_items,
+        ))
+    return StudyPlanRead(
+        id=row["id"], created_at=row["created_at"].replace(" ", "T") + "Z",
+        objective=row["objective"], speed=row["speed"], days=days,
+        unscheduled_activity_ids=json.loads(row["unscheduled_ids_json"]),
+        ai=AIResult.model_validate_json(row["ai_response_json"]),
+    )
+
+
+def save_study_plan(database_path: Path, plan: StudyPlanPreview, ai: AIResult) -> StudyPlanRead:
+    """Confirma plano e todos os itens juntos; qualquer erro desfaz a transação."""
+    availability = [
+        {"date": day.date.isoformat(), "minutes": day.available_minutes} for day in plan.days
+    ]
+    with connect(database_path) as connection:
+        plan_id = connection.execute(
+            """INSERT INTO study_plans
+               (objective, speed, availability_json, unscheduled_ids_json, ai_status,
+                ai_response_json, model, latency_ms, input_tokens, output_tokens)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (plan.objective, plan.speed, json.dumps(availability),
+             json.dumps(plan.unscheduled_activity_ids), ai.status, ai.model_dump_json(),
+             ai.model, ai.latency_ms, ai.input_tokens, ai.output_tokens),
+        ).lastrowid
+        connection.executemany(
+            """INSERT INTO plan_items (plan_id, activity_id, planned_date, planned_minutes)
+               VALUES (?, ?, ?, ?)""",
+            [(plan_id, item.activity_id, day.date.isoformat(), item.planned_minutes)
+             for day in plan.days for item in day.items],
+        )
+        saved = _read_study_plan(connection, plan_id)
+        assert saved is not None
+        return saved
+
+
+def get_study_plan(database_path: Path, plan_id: int) -> StudyPlanRead | None:
+    with connect(database_path) as connection:
+        return _read_study_plan(connection, plan_id)

@@ -1,7 +1,7 @@
 # Regras de negócio e limites do MVP
 
 Este documento registra o recorte aprovado do Academic Hub AI. Não é uma cópia
-integral dos requisitos do Academic Hub original. Status atualizado na etapa 4.
+integral dos requisitos do Academic Hub original. Status atualizado na etapa 5.
 
 ## Origem e escopo da consulta
 
@@ -13,7 +13,7 @@ específica; não afirmamos ter incorporado todos os arquivos ou futuras mudanç
 O original não é importado nem modificado pelo novo projeto.
 
 A proposta aprovada limita o MVP a um estudante, vídeos/revisões, ordem explícita
-e até sete dias por geração. Python calculará o plano; Gemini orientará o estudo
+e até sete dias por geração. Python calcula o plano; Gemini orienta o estudo
 sem controlar datas, duração ou capacidade.
 
 ## Regras e evidência de implementação
@@ -29,8 +29,8 @@ sem controlar datas, duração ou capacidade.
 | Atividades inteiras e capacidade diária | Não dividir nem ultrapassar os minutos disponíveis | Implementado: `planner.py`, testes |
 | Sequência sem saltos | Se a próxima não couber, procurar data posterior sem encaixar uma seguinte antes dela | Implementado: `planner.py`, testes |
 | Atividades sem espaço | Informar as não alocadas, mantendo a sequência | Implementado: `planner.py`, testes |
-| Replanejamento | Gerar novo plano a partir do progresso e disponibilidade atuais | Recálculo implementado na etapa 4; integração HTTP/persistência na etapa 5 |
-| IA não altera o cronograma | Validar formato e IDs da resposta; falha mantém o plano Python | Planejado: etapa 5; teste real isolado já validado na etapa 1 |
+| Replanejamento | Gerar novo plano a partir do progresso e disponibilidade atuais | Implementado: novo POST cria novo plano, GET preserva o histórico |
+| IA não altera o cronograma | Validar formato e IDs da resposta; falha mantém o plano Python | Implementado: `gemini.py`, formato e IDs validados; testes e chamada real |
 
 ## Decisões do cadastro e progresso
 
@@ -66,10 +66,8 @@ revisões/vídeos, projetos, provas, prazos de entrega, antecipação, rotina se
 controle de tempo já consumido hoje, autenticação, interface própria e publicação
 aberta. A passagem do tempo não conclui atividades.
 
-As tabelas `study_plans` e `plan_items` já existem para a arquitetura aprovada,
-mas não há rotas de geração/consulta de planos nesta entrega. Chaves estrangeiras
-e transações são testadas. A entrada do cálculo é validada na etapa 4; a validação
-das orientações da IA e a gravação pela API virão com as rotas da etapa 5.
+As tabelas `study_plans` e `plan_items` são utilizadas pelas rotas de planos.
+Plano e itens são gravados juntos; chaves estrangeiras e rollback são testados.
 
 ## Distribuição diária — etapa 4
 
@@ -95,9 +93,36 @@ das orientações da IA e a gravação pela API virão com as rotas da etapa 5.
 - Cálculos internos usam frações exatas e unidades inteiras para evitar exceder
   capacidade por erro de ponto flutuante. As respostas expressam minutos numéricos.
 - O resultado contém todas as datas informadas, seus itens, minutos planejados,
-  sobra e IDs sem espaço. O objetivo é transportado como contexto para a futura IA;
+  sobra e IDs sem espaço. O objetivo é transportado como contexto para a IA;
   ele não reordena atividades nem muda as regras do cálculo.
 
 `build_plan()` é uma função independente de HTTP, banco e Gemini. O exemplo
 `python -m examples.planner_demo` usa dados fictícios, não grava planos e não lê
-atividades reais. A rota de geração e o salvamento do resultado vêm na etapa 5.
+atividades reais. A API usa a mesma função e salva o resultado desde a etapa 5.
+
+## Orientações e persistência — etapa 5
+
+- POST /study-plans lê as atividades atuais, calcula, tenta obter orientações e
+  salva um novo resultado com ID próprio. GET /study-plans/{id} somente recupera.
+- Alterar o progresso não modifica planos anteriores. A geração usa os dados
+  lidos no início da operação; mudanças simultâneas entram em uma nova geração.
+- O contexto inclui objetivo, cronograma, títulos/disciplinas/tipos de atividades
+  planejadas e quantidade sem espaço. Não inclui chave nem textos de concluídas
+  ou atividades sem alocação. Textos do usuário são separados das instruções fixas.
+- Sem itens, com mais de 50 itens ou contexto acima de 30.000 bytes, não chamar IA;
+  informar o motivo e preservar o plano completo, sem cortar atividades dele.
+- Uma tentativa por geração, timeout de 30 segundos por requisição e até 4096
+  tokens de saída. Resposta textual até 32.000 bytes, resumo de 1–1000 caracteres
+  e 1–50 dicas de 1–500 caracteres. IDs precisam estar no plano e não se repetir.
+- Campos extras são proibidos. A IA não devolve novos horários nem durações em
+  campos aceitos e não tem acesso de escrita ao banco. Texto livre ainda exige
+  revisão humana: formato correto não comprova verdade ou qualidade pedagógica.
+- Falha de acesso, limite, timeout ou resposta inválida resulta em
+  `ai.status=unavailable`, motivo explícito e `guidance=null`, sem texto simulado.
+- `201` confirma plano salvo; verifique separadamente `ai.status`. Falha de banco
+  não confirma criação. GET de ID inexistente devolve 404.
+- Persistir capacidades efetivas, minutos reservados, IDs sem espaço, resultado
+  validado da IA, modelo e métricas disponíveis. Contadores ausentes permanecem
+  nulos. Não persistir prompts, payloads brutos ou credenciais.
+- Não foi necessário alterar colunas do banco da etapa 3. Usuários dessa versão
+  preservam seus dados ao reiniciar com a nova aplicação.
