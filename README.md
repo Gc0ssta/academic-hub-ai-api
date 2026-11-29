@@ -4,7 +4,7 @@ Planejador de estudos para um estudante, em desenvolvimento. Python calcula
 o cronograma; Gemini produz orientações sobre esse plano. O orçamento total
 é de **180 minutos de implementação**, com validação do usuário entre entregas.
 
-## Entrega atual: etapa 5 — plano com Gemini e persistência
+## Entrega atual: etapa 6 — revisão dos testes de integração
 
 A API 0.5.0 cadastra atividades, atualiza progresso e gera planos de até sete dias.
 Python distribui as pendências; Gemini recebe o cronograma e gera orientações
@@ -522,6 +522,62 @@ O arquivo `app/config.py` lê a configuração. `app/check_gemini.py` faz a cham
 FastAPI já recebe pedidos do usuário; o Gemini continuará sendo uma API
 externa consultada pelo nosso código. Orientações geradas exigem leitura crítica.
 
+## Etapa 6 — verificar as partes trabalhando juntas
+
+A suíte passou de **124 para 133 testes**, sem mudança no comportamento da API.
+O novo `tests/test_plan_integration.py` executa as rotas, o cálculo, o tratamento
+real das respostas da IA e a persistência em SQLite temporário. A configuração
+é fictícia e o cliente do SDK é substituído; nenhum teste novo lê o `.env` ou
+acessa o Gemini real.
+
+Os nove cenários acrescentados verificam:
+
+- Sucesso, tempo de resposta excedido, cota excedida, ID inventado e falta de
+  chave: o cronograma permanece correto e o resultado salvo sobrevive à
+  reabertura da aplicação. Consultar o histórico não chama a IA novamente.
+- Plano vazio: salva sem carregar a credencial nem criar o cliente do SDK.
+- Limite de 50/51 atividades: 50 permite a chamada; 51 mantém todas as atividades
+  no plano, mas deixa as orientações indisponíveis com `context_limit`.
+- Falha do banco depois das inserções e antes da confirmação: responde `503`,
+  desfaz plano e itens e preserva as atividades. Uma nova tentativa explícita
+  funciona quando a falha é removida.
+
+**Fluxo do teste:** preparação → `TestClient.post()` → rota FastAPI → planejador
+→ serviço Gemini com SDK simulado → SQLite temporário → verificações com `assert`
+→ consulta do resultado salvo. `TestClient` chama a aplicação em teste; não é
+necessário iniciar o Uvicorn ou usar o servidor aberto no navegador.
+
+### O que compreender para explicar esta entrega
+
+**Obrigatório:** `assert condição` faz o teste falhar se a condição for falsa.
+Por exemplo, `assert response.status_code == 201` verifica a criação do plano.
+Teste de integração verifica componentes trabalhando juntos. Simular o SDK
+permite provocar falhas de forma repetível; não comprova acesso real ao Gemini.
+Falha da IA permite salvar o plano; falha da gravação impede confirmar a criação.
+
+**Importante:** `@pytest.fixture` prepara recursos que o pytest entrega ao teste
+pelo nome do parâmetro. `tmp_path` fornece uma pasta temporária; a fixture `path`
+escolhe ali o banco. `yield client` disponibiliza o cliente e depois permite
+encerrar seu contexto. `@pytest.mark.parametrize` executa a mesma função com
+diferentes entradas — cinco cenários reutilizam as mesmas verificações.
+
+`MagicMock`, importado de `unittest.mock`, simula um objeto e registra chamadas.
+`return_value` define o que a chamada devolve; `side_effect` pode provocar uma
+exceção, como `TimeoutError`. `monkeypatch.setattr` substitui temporariamente um
+atributo e desfaz a substituição depois do teste. Assim, a função
+`gemini.generate_guidance` continua real e apenas o cliente externo é simulado.
+
+**Complementar:** `SimpleNamespace`, importado de `types`, cria um objeto simples
+com atributos, como `text` e `usage_metadata`. `json.dumps` converte um dicionário
+em texto JSON, imitando a resposta do provedor. O teste de transação substitui
+temporariamente `_read_study_plan` para provocar um erro antes do commit, depois
+de confirmar que plano e itens foram inseridos. Isso é uma falha controlada de
+teste, não uma modificação da aplicação.
+
+Arquivos desta entrega: `tests/test_plan_integration.py` contém os cenários e
+recursos de teste; `README.md` registra resultados, explicação e orçamento.
+Não foram alterados os arquivos da aplicação nem o banco de uso local.
+
 ## Verificação local, sem gastar chamadas
 
 ```powershell
@@ -571,8 +627,8 @@ O MVP será local, sem autenticação nem publicação aberta.
 | 2 — validada | 25 min | FastAPI, modelos Pydantic e primeiras rotas |
 | 3 — validada | 30 min | SQLite: cadastrar, consultar e concluir atividades |
 | 4 — validada | 30 min | Distribuição diária e testes das regras |
-| 5 — atual | 30 min | Contexto, resposta estruturada e tratamento de falhas do Gemini |
-| 6 | 25 min | Testes essenciais da API e persistência |
+| 5 — validada | 30 min | Contexto, resposta estruturada e tratamento de falhas do Gemini |
+| 6 — atual | 25 min | Testes essenciais da API e persistência |
 | 7 | 25 min | Fluxo manual completo, exemplos e revisão final |
 
 A validação técnica da etapa 1 foi concluída com a chamada real relatada pelo
@@ -580,8 +636,10 @@ usuário em 29/11/2026. Na etapa 2, o usuário confirmou manualmente saúde, cad
 consulta, rejeição de duração inválida e conflito de posição, e revisou os conceitos.
 Na etapa 3, o usuário confirmou cadastro, conclusão e recuperação após reiniciar,
 e revisou SQL, restrições e transações. Na etapa 4, confirmou o exemplo e explicou
-sequência, atividades inteiras e separação entre cálculo e IA. A etapa 5 foi
-autorizada; as etapas 6 e 7 aguardam validação e autorização para avançar.
+sequência, atividades inteiras e separação entre cálculo e IA. Na etapa 5,
+confirmou criação com `201` e IA disponível, consulta do histórico e
+replanejamento após concluir a atividade. A etapa 6 foi autorizada e está
+implementada, aguardando revisão conceitual; a etapa 7 aguarda autorização.
 Se o orçamento apertar, reduzir acabamento e métricas opcionais, preservando
 Python, FastAPI, SQL, SQLite, Gemini real e testes essenciais. O tempo de espera
 pela configuração/validação será separado do tempo de implementação.
@@ -589,15 +647,17 @@ pela configuração/validação será separado do tempo de implementação.
 Controle atualizado em 29/11/2026: etapas anteriores contabilizadas em 36 minutos
 (17 + 7 + 7 + 5). Etapa 5 iniciada às 19:02, horário de São Paulo, contabilizada em
 10 minutos com arredondamento conservador, incluindo documentação, testes, chamada
-real e commit. Total contabilizado: **46 minutos**; saldo máximo: **134 minutos**.
+real e commit. Etapa 6 contabilizada em mais 5 minutos, com arredondamento
+conservador para revisão, testes, documentação e commit.
+Total contabilizado: **51 minutos**; saldo máximo: **129 minutos**.
 Mentoria e espera entre entregas são
 separadas do orçamento de implementação. Prazo de preparação: final de 29/11/2026.
 Como as revisões conceituais também consomem o tempo disponível até o prazo,
 priorizar o fluxo principal e a defesa técnica nas próximas conversas.
 
-Verificação atual: **124 testes aprovados**, dependências consistentes e chamada
+Verificação atual: **133 testes aprovados**, dependências consistentes e chamada
 estruturada real validada conforme registro acima. Testes automatizados usam SDK
-simulado e bancos temporários. A validação manual da etapa 5 pelo usuário está pendente.
+simulado e bancos temporários. A validação manual da etapa 5 pelo usuário foi concluída.
 
 ## Documentação oficial
 
