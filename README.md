@@ -7,9 +7,12 @@ o cronograma; Gemini produzirá orientações sobre esse plano. O orçamento tot
 ## Entrega atual: etapa 1
 
 Repositório Git e ambiente virtual próprios, configuração protegida, SDK oficial
-do Gemini e comando de teste real preparados. **A chamada real está pendente da
-configuração da chave pelo usuário.** Os testes automatizados usam respostas
-simuladas e não comprovam acesso à API do Google.
+do Gemini e comando de teste real preparados. **Chamada real validada pelo usuário
+em 29/11/2026**, executando `python -m app.check_gemini` no ambiente virtual local.
+O usuário informou a mensagem de sucesso e uma orientação textual recebida do
+Gemini. A credencial foi configurada localmente e não foi compartilhada no chat.
+Os testes automatizados usam respostas simuladas; a evidência de acesso real
+é essa execução manual, separada dos oito testes locais.
 
 FastAPI, SQLite, cadastro e distribuição diária pertencem às próximas etapas.
 Não há servidor HTTP para iniciar nesta entrega. Nenhum arquivo do Academic Hub
@@ -63,8 +66,8 @@ de saída, timeout de 30 segundos por requisição e nenhuma repetição automá
 Cada execução manual solicita uma nova resposta e consome a cota do projeto.
 
 O modelo configurável é `gemini-3.5-flash-lite`, listado na documentação oficial
-consultada em 28/11/2026. O acesso efetivo depende da conta e será confirmado
-pela chamada real. Se necessário, altere somente `GEMINI_MODEL` no `.env` usando
+consultada em 28/11/2026. O acesso efetivo depende da conta; em uma nova instalação,
+confirme-o pela chamada real. Se necessário, altere somente `GEMINI_MODEL` no `.env` usando
 um identificador disponível para sua conta na [lista oficial](https://ai.google.dev/gemini-api/docs/models).
 
 Variáveis `GEMINI_API_KEY` e `GEMINI_MODEL` já definidas no processo têm prioridade
@@ -152,16 +155,17 @@ O MVP será local, sem autenticação nem publicação aberta.
 | 6 | 25 min | Testes essenciais da API e persistência |
 | 7 | 25 min | Fluxo manual completo, exemplos e revisão final |
 
-A etapa 1 só será encerrada após uma chamada real bem-sucedida e sua validação.
+A validação técnica da etapa 1 foi concluída com a chamada real relatada pelo
+usuário em 29/11/2026. A etapa 2 aguarda sua autorização para avançar.
 Se o orçamento apertar, reduzir acabamento e métricas opcionais, preservando
 Python, FastAPI, SQL, SQLite, Gemini real e testes essenciais. O tempo de espera
 pela configuração/validação será separado do tempo de implementação.
 
-Controle em 28/11/2026: para contabilização conservadora, esta preparação ocupa
-o bloco inicial de 15 minutos; restam **no máximo 165 minutos** para concluir a
-validação real e implementar as demais entregas. Esse débito é uma reserva de
-orçamento, não uma medição exata de tempo. Descontar também qualquer trabalho
-adicional de configuração. Verificação desta entrega: 8 testes aprovados,
+Controle atualizado em 29/11/2026: para contabilização conservadora, a preparação
+ocupa o bloco inicial de 15 minutos, com mais 2 minutos reservados ao registro da
+validação e revisão documental; restam **no máximo 163 minutos** de implementação.
+Esse débito é uma reserva de orçamento, não uma medição exata de tempo.
+Verificação desta entrega: 8 testes aprovados,
 dependências consistentes e arquivos locais sensíveis ignorados pelo Git.
 
 ## Documentação oficial
