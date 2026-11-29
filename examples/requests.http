@@ -1,5 +1,6 @@
-# Etapa 5: servidor local iniciado com Uvicorn. Dados persistem em SQLite.
+# MVP: servidor local iniciado com Uvicorn. Dados persistem em SQLite.
 # Pode ser usado em um cliente compatível com arquivos .http.
+# Escolha posições livres e substitua os IDs pelos retornados; não apague seu banco.
 
 ### Verificar a API (200)
 GET http://127.0.0.1:8000/health

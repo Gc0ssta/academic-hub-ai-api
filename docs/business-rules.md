@@ -1,7 +1,8 @@
 # Regras de negócio e limites do MVP
 
 Este documento registra o recorte aprovado do Academic Hub AI. Não é uma cópia
-integral dos requisitos do Academic Hub original. Status atualizado na etapa 5.
+integral dos requisitos do Academic Hub original. Revisado na etapa 7, em 29/11/2026;
+as regras da etapa 5 foram preservadas. Consulte o [relatório final](final-report.md).
 
 ## Origem e escopo da consulta
 
