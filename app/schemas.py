@@ -1,8 +1,9 @@
 """Formatos e regras de validação das entradas e respostas HTTP."""
 
-from typing import Literal
+from datetime import date
+from typing import Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SQLITE_MAX_INTEGER = 9_223_372_036_854_775_807
 
@@ -31,3 +32,53 @@ class ActivityUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     completed: bool = Field(strict=True)
+
+
+class DayAvailability(BaseModel):
+    """Minutos informados para uma data, incluindo dias sem tempo disponível."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    date: date
+    minutes: float = Field(ge=0, le=1440, allow_inf_nan=False, strict=True)
+
+
+class StudyPlanCreate(BaseModel):
+    """Entrada do cálculo; será reutilizada na rota de geração de planos."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    objective: str = Field(min_length=1, max_length=500)
+    speed: float = Field(default=1.0, gt=0, allow_inf_nan=False, strict=True)
+    availability: list[DayAvailability] = Field(min_length=1, max_length=7)
+
+    @model_validator(mode="after")
+    def validate_dates(self) -> Self:
+        dates = [day.date for day in self.availability]
+        if len(set(dates)) != len(dates):
+            raise ValueError("Informe cada data uma única vez.")
+        if (max(dates) - min(dates)).days > 6:
+            raise ValueError("O período deve abranger no máximo sete dias corridos.")
+        return self
+
+
+class PlannedItem(BaseModel):
+    activity_id: int
+    planned_minutes: float
+
+
+class PlannedDay(BaseModel):
+    date: date
+    available_minutes: float
+    planned_minutes: float
+    remaining_minutes: float
+    items: list[PlannedItem]
+
+
+class StudyPlanPreview(BaseModel):
+    """Cálculo puro: ainda sem ID persistido ou orientações da IA."""
+
+    objective: str
+    speed: float
+    days: list[PlannedDay]
+    unscheduled_activity_ids: list[int]

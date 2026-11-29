@@ -4,11 +4,13 @@ Planejador de estudos para um estudante, em desenvolvimento. Python calculará
 o cronograma; Gemini produzirá orientações sobre esse plano. O orçamento total
 é de **180 minutos de implementação**, com validação do usuário entre entregas.
 
-## Entrega atual: etapa 3 — SQLite e progresso
+## Entrega atual: etapa 4 — distribuição diária em Python
 
 FastAPI cadastra, consulta e atualiza a conclusão de atividades em SQLite.
 **As atividades e seus IDs permanecem após reiniciar o servidor.** A documentação
-interativa está em `/docs`. Não há geração de planos nesta entrega.
+interativa está em `/docs`. O cálculo de planos já está implementado como função
+Python, com demonstração local. Sua integração às rotas, ao banco e ao Gemini
+acontecerá na etapa 5; a API continua na versão 0.3.0, pois suas rotas não mudaram.
 
 Nenhum arquivo do Academic Hub original é importado, alterado ou necessário para
 executar este projeto. As rotas atuais não usam Gemini nem exigem sua chave.
@@ -132,7 +134,7 @@ Um ID positivo inexistente gera `404`; banco indisponível durante uma operaçã
 `503`. A resposta não expõe caminhos internos do banco.
 
 Concluir uma atividade não libera sua posição. O GET mostra pendentes e
-concluídas; a exclusão das concluídas acontecerá no planejador da etapa 4.
+concluídas; o planejador filtra as concluídas ao calcular a distribuição.
 Não há verificação de pré-requisitos de aulas neste recorte. Consulte as
 simplificações em [Regras de negócio](docs/business-rules.md).
 
@@ -223,6 +225,97 @@ chave estrangeira, consulta parametrizada e transação. Uma frase defensável:
 "Separei as rotas das consultas SQL e testei que o progresso permanece após
 reabrir a aplicação, sem alterar a duração cadastrada."
 
+## Etapa 4 — experimentar o cálculo do plano
+
+Não é necessário reiniciar o servidor. Em outro terminal, na pasta do projeto:
+
+```powershell
+.\.venv\Scripts\python.exe -m examples.planner_demo
+```
+
+Esse exemplo é fictício: não usa nem altera seu banco, não chama Gemini e não
+salva um plano. O resultado é JSON calculado pelo nosso Python, sem conteúdo de
+IA simulado. O comando pode ser repetido e produz o mesmo resultado.
+
+Cenário: vídeo de 30 minutos, revisão de 10 e outro vídeo de 20, nessa ordem;
+velocidade 2×; disponibilidade de 20 minutos no dia 29/11 e 10 no dia 30/11.
+
+| Data | Atividade | Minutos planejados | Sobra |
+|---|---|---:|---:|
+| 29/11/2026 | Vídeo 1: 30 ÷ 2 | 15 | 5 |
+| 30/11/2026 | Revisão: velocidade não se aplica | 10 | 0 |
+
+O vídeo 3 fica em `unscheduled_activity_ids: [3]`. A revisão não cabe nos cinco
+minutos restantes do primeiro dia e não pode ser dividida. Ela mantém sua vez na
+sequência. A soma de sobras não é uma capacidade que possamos mover entre datas.
+
+### Arquivos e fluxo
+
+| Arquivo | Responsabilidade nesta etapa |
+|---|---|
+| `app/planner.py` | Calcular duração e distribuir atividades pendentes em datas |
+| `app/schemas.py` | Validar objetivo, velocidade e datas; representar itens e resultado |
+| `tests/test_planner.py` | Verificar capacidade, sequência, progresso, revisão, calendário e precisão |
+| `examples/planner_demo.py` | Executar um cenário fictício reproduzível |
+| `docs/business-rules.md` | Relacionar regras implementadas às decisões do MVP |
+
+Fluxo: atividades + disponibilidade validadas → filtrar concluídas → ordenar →
+calcular durações → percorrer datas → reservar a próxima atividade se couber →
+informar as não alocadas. Nenhum dos objetos recebidos é modificado.
+
+### Conceitos para a revisão
+
+**Obrigatório:**
+
+- `build_plan(activities, request)` recebe os dados e devolve `StudyPlanPreview`.
+  É uma função determinística: mesmos dados produzem o mesmo resultado, sem efeitos
+  no banco ou na rede. Separá-la facilita testar regras sem depender do Gemini.
+- O laço `for` percorre as datas; `while` tenta colocar a próxima atividade naquele
+  dia. `next_index` indica a próxima pendência; só avança quando ela foi alocada.
+- `break` encerra o `while` quando a atividade não cabe. O `for` segue para outra
+  data. Não pulamos para uma atividade posterior para preencher a sobra.
+- `if not activity.completed` filtra as pendências. `sorted(..., key=...)` ordena
+  atividades por posição e disponibilidades por data, sem mudar os IDs.
+- Gerar um novo plano usa o progresso e a disponibilidade atuais. Conclusão
+  continua dependendo de PATCH; estar no cronograma não significa estar concluída.
+
+**Importante:**
+
+- `DayAvailability` representa uma data e seus minutos. `StudyPlanCreate` contém
+  objetivo, velocidade e calendário. `PlannedItem` vincula ID a minutos reservados;
+  `PlannedDay` reúne os itens e totais de uma data; `StudyPlanPreview` reúne tudo.
+- `@model_validator(mode="after")` permite validar o conjunto depois dos campos:
+  `validate_dates()` rejeita datas repetidas e um período maior que sete dias.
+  `set(dates)` remove repetições; comparar seus tamanhos detecta duplicatas.
+- `date`, de `datetime`, representa uma data. Subtrair datas permite medir a
+  distância em dias; `Self` é uma anotação indicando o tipo da própria classe.
+- `pending[next_index:]` seleciona da próxima atividade até o fim da lista: são
+  as pendências sem espaço depois de percorrer todas as datas.
+- `next_index += 1` equivale a `next_index = next_index + 1`; avança uma posição.
+  `duration /= velocidade` divide o valor e o guarda novamente em `duration`.
+- `StudyPlanCreate.model_validate(...)` valida um dicionário. O método
+  `model_dump_json(indent=2)` transforma a saída em JSON com indentação legível.
+
+**Complementar:**
+
+- `Fraction`, da biblioteca padrão `fractions`, representa números como frações
+  exatas. `Fraction(str(valor))` usa a escrita decimal do valor; evita que a
+  aproximação binária de um float afete a comparação de capacidade.
+- `ceil` e `floor`, de `math`, arredondam para cima e para baixo. `estimate_units()`
+  divide apenas vídeos pela velocidade e reserva centésimos de minuto para cima.
+  A capacidade diária é arredondada para baixo. A resposta volta a expressar minutos.
+- Compreensões e expressões geradoras selecionam ou transformam elementos de uma
+  coleção. São usadas para reunir durações, IDs e datas sem alterar as entradas.
+
+Limites explícitos: objetivo não determina prioridades; datas passadas podem ser
+usadas em simulações; disponibilidade não informada não é inventada. Não há
+regras de projetos/provas, antecipação ou aproveitamento de tempo já consumido hoje.
+
+Para entrevista: explicar por que ter minutos suficientes no total não garante
+um encaixe respeitando a sequência, e por que o cronograma é calculado por Python
+em vez de depender das contas de uma LLM. Os testes incluem um cenário do backlog
+original e verificam que a entrada é preservada.
+
 ## Configure sua chave Gemini
 
 1. Abra a [página de chaves do Google AI Studio](https://aistudio.google.com/apikey)
@@ -305,7 +398,7 @@ git status --short
 
 Os testes verificam falta de chave, prioridade da configuração, respostas vazias
 e mensagens de falha sem exposição da credencial. A suíte da API verifica os
-cenários descritos nas etapas 2 e 3. Respostas simuladas do Gemini existem
+cenários descritos nas etapas 2 e 3; a suíte do planejador verifica a etapa 4. Respostas simuladas do Gemini existem
 somente nos testes. O comando manual não tem modo simulado.
 
 ## Recorte aprovado e referência original
@@ -341,8 +434,8 @@ O MVP será local, sem autenticação nem publicação aberta.
 |---|---:|---|
 | 1 — validada | 15 min | Ambiente, configuração e validação real do Gemini |
 | 2 — validada | 25 min | FastAPI, modelos Pydantic e primeiras rotas |
-| 3 — atual | 30 min | SQLite: cadastrar, consultar e concluir atividades |
-| 4 | 30 min | Distribuição diária e testes das regras |
+| 3 — validada | 30 min | SQLite: cadastrar, consultar e concluir atividades |
+| 4 — atual | 30 min | Distribuição diária e testes das regras |
 | 5 | 30 min | Contexto, resposta estruturada e tratamento de falhas do Gemini |
 | 6 | 25 min | Testes essenciais da API e persistência |
 | 7 | 25 min | Fluxo manual completo, exemplos e revisão final |
@@ -350,27 +443,23 @@ O MVP será local, sem autenticação nem publicação aberta.
 A validação técnica da etapa 1 foi concluída com a chamada real relatada pelo
 usuário em 29/11/2026. Na etapa 2, o usuário confirmou manualmente saúde, cadastro,
 consulta, rejeição de duração inválida e conflito de posição, e revisou os conceitos.
-A etapa 3 foi autorizada; a etapa 4 aguarda validação e autorização para avançar.
+Na etapa 3, o usuário confirmou cadastro, conclusão e recuperação após reiniciar,
+e revisou SQL, restrições e transações. A etapa 4 foi autorizada; a etapa 5
+aguarda validação desta entrega e autorização para avançar.
 Se o orçamento apertar, reduzir acabamento e métricas opcionais, preservando
 Python, FastAPI, SQL, SQLite, Gemini real e testes essenciais. O tempo de espera
 pela configuração/validação será separado do tempo de implementação.
 
-Controle atualizado em 29/11/2026: etapa 1 contabilizada em 17 minutos (reserva
-conservadora); etapa 2, 7 minutos; etapa 3 iniciada às 14:26, horário de São Paulo,
-contabilizada em 7 minutos com arredondamento conservador, incluindo documentação,
-verificação e commit. Total contabilizado: **31 minutos**; saldo máximo:
-**149 minutos de implementação**.
-A mentoria e a espera entre entregas são separadas do orçamento de implementação.
-O prazo final de preparação permanece 29/11/2026; o ritmo da revisão conceitual
-precisa ser considerado junto com o desenvolvimento restante.
+Controle atualizado em 29/11/2026: etapas anteriores contabilizadas em 31 minutos
+(17 + 7 + 7). A etapa 4 foi iniciada às 14:59, horário de São Paulo, e contabilizada
+em 5 minutos, com arredondamento conservador, incluindo documentação, verificação
+e commit. Total contabilizado: **36 minutos**; saldo máximo: **144 minutos**.
+Mentoria e espera entre entregas
+são separadas do orçamento de implementação. Prazo final de preparação: 29/11/2026.
 
-Verificação atual: **52 testes aprovados**, incluindo persistência após reabrir a
-aplicação, conclusão/reabertura, parâmetros SQL e rollback com chave estrangeira
-inválida. Dependências consistentes. Também foi verificado por HTTP real, usando
-um banco temporário, o ciclo de cadastro → conclusão → encerramento do processo →
-novo processo → recuperação dos mesmos dados → reabertura da atividade.
-O banco e o servidor do usuário não foram usados nesse teste. A validação manual
-da etapa 3 pelo usuário está pendente.
+Verificação atual: **87 testes aprovados**, sendo 35 do planejador; exemplo local
+executado com sucesso e dependências consistentes. A validação manual da etapa 4
+pelo usuário está pendente. Não houve acesso ao banco do usuário nem à API Gemini.
 
 ## Documentação oficial
 
