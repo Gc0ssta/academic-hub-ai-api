@@ -1,4 +1,4 @@
-"""Rotas HTTP de atividades com persistência SQLite."""
+"""Rotas HTTP de atividades e planos, com SQLite e orientações do Gemini."""
 
 import sqlite3
 from contextlib import asynccontextmanager

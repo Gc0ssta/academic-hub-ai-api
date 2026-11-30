@@ -20,7 +20,14 @@ IA e revisão guiada, sem modificar o [Academic Hub original](https://github.com
 
 ## Executar no Windows / PowerShell
 
-Ambiente validado: Python **3.12.0**. Na pasta deste repositório:
+Ambiente validado: Python **3.12.0**. Para obter o projeto em outro computador:
+
+```powershell
+git clone https://github.com/Gc0ssta/academic-hub-ai-api.git
+Set-Location academic-hub-ai-api
+```
+
+Se já tem o projeto, abra sua pasta existente. Dentro dela, prepare e execute:
 
 ```powershell
 python -m venv .venv
@@ -199,9 +206,10 @@ Detalhes e limites das evidências: [relatório final](docs/final-report.md).
 - [Guia de estudo: arquivos, funções, imports e sintaxes](docs/learning-guide.md).
 - [Relatório final: testes, limitações, entrevista e currículo](docs/final-report.md).
 
-As sete entregas de implementação estão concluídas em commits locais. O relatório
-registra orçamento e validações. O repositório ainda não tem remoto configurado
-e não foi publicado no GitHub; nenhum serviço foi hospedado.
+As sete entregas de implementação estão concluídas e o código está publicado em
+[Gc0ssta/academic-hub-ai-api](https://github.com/Gc0ssta/academic-hub-ai-api).
+O relatório registra orçamento e validações. A API continua destinada à execução
+local: publicar o repositório não hospeda o serviço nem executa chamadas ao Gemini.
 
 Referências oficiais: [FastAPI](https://fastapi.tiangolo.com/tutorial/),
 [Pydantic](https://docs.pydantic.dev/latest/concepts/fields/),

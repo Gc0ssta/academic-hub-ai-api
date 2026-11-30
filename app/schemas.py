@@ -44,7 +44,7 @@ class DayAvailability(BaseModel):
 
 
 class StudyPlanCreate(BaseModel):
-    """Entrada do cálculo; será reutilizada na rota de geração de planos."""
+    """Entrada validada da rota de geração de planos e do cálculo independente."""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 

@@ -1,9 +1,10 @@
 # Relatório final — Academic Hub AI
 
-Entrega de 29/11/2026. MVP local concluído, testado e documentado; revisão
-conceitual final com o usuário ainda pendente. Código preparado para publicação
-em repositório independente, mas **não publicado**: não há remoto configurado.
-O serviço não foi hospedado. Este relatório não afirma aprovação em processo
+Entrega do MVP em 29/11/2026; status atualizado em 30/11/2026. MVP local concluído,
+testado e documentado, com rodada essencial de revisão conceitual realizada.
+Código publicado em [Gc0ssta/academic-hub-ai-api](https://github.com/Gc0ssta/academic-hub-ai-api),
+com remoto `origin` configurado. O serviço continua sem hospedagem pública.
+Este relatório não afirma aprovação em processo
 seletivo nem domínio independente de todos os conceitos pelo autor.
 
 ## Funcionalidades e arquitetura final
@@ -193,21 +194,29 @@ nesta entrega uma análise dos critérios oficiais do programa.
 | 4 — planejador | 5 min | Validada |
 | 5 — planos, Gemini e histórico | 10 min | Validada |
 | 6 — testes integrados | 5 min | Validada, incluindo revisão conceitual |
-| 7 — revisão final e documentação | 10 min | Implementada; apresentação final a revisar |
-| **Total / limite** | **61 / 180 min** | **119 min restantes** |
+| 7 — revisão final e documentação | 10 min | Implementada; rodada essencial de revisão conceitual realizada |
+| Atualização documental após publicação | 5 min | Status, referências e descrições revisados |
+| **Total / limite** | **66 / 180 min** | **114 min restantes** |
 
 Contagem conservadora de implementação, incluindo verificações e commits;
 mentoria e espera do usuário foram separadas. Não é uma medição automática de
 todo o tempo de conversa. Etapa 7 iniciada às 20:38 de 29/11/2026, horário de São
-Paulo. Prazo de preparação: fim desse dia. O próximo foco deve ser explicar e
-demonstrar o que existe, em vez de ampliar funcionalidades antes da entrevista.
+Paulo. O prazo original de preparação era o fim desse dia. A revisão documental
+de 30/11 foi contabilizada separadamente, com arredondamento conservador.
+O próximo foco é praticar a demonstração e revisar os conceitos identificados
+na conversa: commit/rollback, validação estrutural versus qualidade do texto da
+IA, SQL via `sqlite3` e disponibilidade em minutos por data.
 
 Commits anteriores: `290c292` (ambiente), `de6236e` (validação real), `cf4d3cf`
 (API), `f9ebdbb` (SQLite), `4427588` (planejador), `f068939` (planos/Gemini),
-`9fb3504` (integração). A entrega documental final é registrada em commit próprio.
+`9fb3504` (integração) e `2b754ba` (documentação final do MVP).
 
-Para publicação futura, criar repositório independente, configurar seu remoto
-e enviar os commits revisados. Não usar o remoto do Academic Hub original.
-Publicar o código não requer publicar `.env` nem banco. Esta etapa não criou
-repositório remoto nem realizou push. Uma licença de distribuição ainda não foi
-escolhida; não há concessão explícita de licença de código aberto neste projeto.
+O usuário publicou o repositório independente. Em 30/11/2026, a consulta ao
+remoto confirmou `2b754ba` na branch `main`; o endereço de `origin` é
+`https://github.com/Gc0ssta/academic-hub-ai-api.git`. O Academic Hub original
+permanece separado. Publicação do código não equivale a hospedagem da API.
+`.env` e banco local não fazem parte dos arquivos versionados.
+
+As correções documentais posteriores são registradas em novo commit local;
+o usuário realiza o envio com `git push`. Uma licença de distribuição ainda não
+foi escolhida; não há concessão explícita de licença de código aberto neste projeto.

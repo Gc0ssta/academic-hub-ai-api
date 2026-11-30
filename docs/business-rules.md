@@ -1,8 +1,8 @@
 # Regras de negócio e limites do MVP
 
 Este documento registra o recorte aprovado do Academic Hub AI. Não é uma cópia
-integral dos requisitos do Academic Hub original. Revisado na etapa 7, em 29/11/2026;
-as regras da etapa 5 foram preservadas. Consulte o [relatório final](final-report.md).
+integral dos requisitos do Academic Hub original. Texto revisado em 30/11/2026,
+sem mudança nas regras implementadas. Consulte o [relatório final](final-report.md).
 
 ## Origem e escopo da consulta
 
@@ -64,8 +64,9 @@ ser apresentado como cadastro ou atualização bem-sucedida.
 
 Alternância automática de disciplinas, hierarquia de aulas e dependências entre
 revisões/vídeos, projetos, provas, prazos de entrega, antecipação, rotina semanal,
-controle de tempo já consumido hoje, autenticação, interface própria e publicação
-aberta. A passagem do tempo não conclui atividades.
+controle de tempo já consumido hoje, autenticação, interface própria e hospedagem
+pública da API. O código-fonte está publicado no GitHub; isso não disponibiliza
+o serviço na internet. A passagem do tempo não conclui atividades.
 
 As tabelas `study_plans` e `plan_items` são utilizadas pelas rotas de planos.
 Plano e itens são gravados juntos; chaves estrangeiras e rollback são testados.
@@ -77,7 +78,7 @@ Plano e itens são gravados juntos; chaves estrangeiras e rollback são testados
   pode superar seis dias, limitando o período a sete dias corridos, inclusive.
 - Cada data recebe de 0 a 1440 minutos. Datas não informadas não recebem atividades.
   A entrada pode estar fora de ordem: a distribuição ordena por data e por posição.
-- Datas passadas são aceitas para simulações reproduzíveis; nesta etapa não há
+- Datas passadas são aceitas para simulações reproduzíveis; no MVP não há
   inferência de "hoje" nem desconto de tempo já consumido. A disponibilidade é a
   informada para cada novo cálculo, conforme o recorte aprovado.
 - Filtrar concluídas preserva os IDs, durações e posições originais. Gerar o plano

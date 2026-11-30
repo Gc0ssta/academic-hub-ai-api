@@ -1,6 +1,8 @@
 # Guia de estudo do Academic Hub AI
 
-Explicações das etapas 3 a 6, preservadas da mentoria. Para instalação e uso,
+Explicações das etapas 3 a 6, preservadas da mentoria e revisadas em 30/11/2026.
+Os títulos por etapa registram a sequência de aprendizado, não trabalho pendente.
+Para instalação e uso,
 consulte o [README](../README.md); para revisão de entrevista, o
 [relatório final](final-report.md). Os nomes de arquivos são relativos à raiz
 do repositório, e os comandos devem ser executados nessa raiz.
@@ -19,7 +21,7 @@ função de banco → SQL → SQLite → objeto de resposta → JSON.
 | `app/config.py` | Definir o caminho fixo do banco local, além da configuração Gemini existente |
 | `tests/test_database.py` | Verificar restrições SQL, parâmetros, transações e chaves estrangeiras |
 | `tests/test_api.py` | Verificar contratos HTTP, conclusão e persistência em bancos temporários |
-| `docs/business-rules.md` | Rastrear origem, regras implementadas, planejadas e fora do MVP |
+| `docs/business-rules.md` | Rastrear origem, regras implementadas e limites do MVP |
 | `examples/requests.http` | Exemplos de cadastro, consulta, conclusão e reabertura |
 
 Nenhuma biblioteca nova foi necessária: `sqlite3`, `contextlib`, `pathlib` e
@@ -321,7 +323,7 @@ O banco real do usuário foi preservado; a chave foi lida localmente pelo progra
 
 ## Entenda o caminho da chamada
 
-- **API** é uma interface para um programa solicitar algo a outro. Nesta etapa,
+- **API** é uma interface para um programa solicitar algo a outro. Na integração Gemini,
   nosso Python é o cliente e o Gemini é o serviço externo.
 - **Chave** identifica e autoriza o acesso ao projeto Google e à sua cota.
 - **SDK** é a biblioteca oficial `google-genai`, que monta a comunicação HTTP.
@@ -332,7 +334,7 @@ O banco real do usuário foi preservado; a chave foi lida localmente pelo progra
 - **Commit** registra uma entrega no histórico local. Publicar no GitHub é outra operação.
 
 O arquivo `app/config.py` lê a configuração. `app/check_gemini.py` faz a chamada.
-FastAPI já recebe pedidos do usuário; o Gemini continuará sendo uma API
+FastAPI recebe pedidos do usuário; o Gemini é uma API
 externa consultada pelo nosso código. Orientações geradas exigem leitura crítica.
 
 ## Etapa 6 — verificar as partes trabalhando juntas
@@ -387,6 +389,7 @@ temporariamente `_read_study_plan` para provocar um erro antes do commit, depois
 de confirmar que plano e itens foram inseridos. Isso é uma falha controlada de
 teste, não uma modificação da aplicação.
 
-Arquivos desta entrega: `tests/test_plan_integration.py` contém os cenários e
-recursos de teste; `README.md` registra resultados, explicação e orçamento.
-Não foram alterados os arquivos da aplicação nem o banco de uso local.
+Arquivos da etapa 6: `tests/test_plan_integration.py` contém os cenários e recursos
+de teste. As explicações estão neste guia; os resultados e o orçamento, no
+[relatório final](final-report.md). Naquela etapa não foram alterados os arquivos
+da aplicação nem o banco de uso local.
