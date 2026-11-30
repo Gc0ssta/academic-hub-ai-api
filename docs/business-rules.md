@@ -1,130 +1,120 @@
-# Regras de negócio e limites do MVP
+# Regras de negócio
 
-Este documento registra o recorte aprovado do Academic Hub AI. Não é uma cópia
-integral dos requisitos do Academic Hub original. Texto revisado em 30/11/2026,
-sem mudança nas regras implementadas. Consulte o [relatório final](final-report.md).
+[Visão geral](../README.md) · [Arquitetura](architecture.md) · [Testes](testing.md)
 
-## Origem e escopo da consulta
+O Academic Hub AI organiza vídeos e revisões de um estudante em até sete dias.
+O usuário informa a sequência e os minutos disponíveis por data. Python calcula
+o cronograma; Gemini fornece orientações sem controlar datas, duração ou capacidade.
 
-Referência somente para leitura: [Academic Hub, revisão ee0155b](https://github.com/Gc0ssta/academic-hub-api/tree/ee0155b4c1a985f300082193b19793244131dd70).
-Foram consultados README, `docs/levantamento-inicial.md`,
-`docs/backlog-terminal.md`, `calculos.py`, `planejamento.py`, `progresso.py`,
-`requirements-dev.txt` e testes de planejamento. Essa referência é uma revisão
-específica; não afirmamos ter incorporado todos os arquivos ou futuras mudanças.
-O original não é importado nem modificado pelo novo projeto.
+## Cadastro e progresso
 
-A proposta aprovada limita o MVP a um estudante, vídeos/revisões, ordem explícita
-e até sete dias por geração. Python calcula o plano; Gemini orienta o estudo
-sem controlar datas, duração ou capacidade.
-
-## Regras e evidência de implementação
-
-| Regra | Aplicação no MVP | Estado / localização |
-|---|---|---|
-| Duração distinta da conclusão | Concluir não zera nem apaga a duração | Implementado: `ActivityUpdate`, SQL `UPDATE`, testes de API |
-| Identificação estável | SQLite atribui IDs, preservados entre reinícios | Implementado: `activities.id`, teste de reabertura |
-| Ordem explícita | `position` positiva e única, listagem em ordem crescente | Implementado: validação, `UNIQUE`, `ORDER BY` |
-| Progresso informado | Cadastro começa pendente; só PATCH altera conclusão | Implementado: `completed` padrão 0, PATCH booleano |
-| Somente pendentes no plano | GET continua exibindo todas; planejador filtra concluídas | Implementado: `build_plan`, testes |
-| Velocidade só em vídeos | Duração do vídeo ÷ velocidade; revisão mantém duração | Implementado: `planner.py`, testes |
-| Atividades inteiras e capacidade diária | Não dividir nem ultrapassar os minutos disponíveis | Implementado: `planner.py`, testes |
-| Sequência sem saltos | Se a próxima não couber, procurar data posterior sem encaixar uma seguinte antes dela | Implementado: `planner.py`, testes |
-| Atividades sem espaço | Informar as não alocadas, mantendo a sequência | Implementado: `planner.py`, testes |
-| Replanejamento | Gerar novo plano a partir do progresso e disponibilidade atuais | Implementado: novo POST cria novo plano, GET preserva o histórico |
-| IA não altera o cronograma | Validar formato e IDs da resposta; falha mantém o plano Python | Implementado: `gemini.py`, formato e IDs validados; testes e chamada real |
-
-## Decisões do cadastro e progresso
-
-- `POST /activities` aceita título, disciplina, tipo, duração e posição. ID e
-  conclusão inicial são responsabilidade da aplicação/banco, não do cliente.
-- `PATCH /activities/{id}` aceita somente `completed`, obrigatoriamente booleano.
-  `true` conclui e `false` reabre. Repetir o mesmo valor mantém o mesmo estado.
-- A posição continua reservada mesmo após concluir uma atividade. Não existe
-  exclusão nem renumeração automática neste MVP.
+- Uma atividade contém título, disciplina, tipo (`video` ou `review`), duração
+  original em minutos e posição na sequência.
+- O cadastro recebe um ID atribuído pelo banco e começa com `completed: false`.
+  ID identifica o registro; posição define sua ordem de estudo.
+- A posição deve ser positiva e única. Continua reservada após a conclusão;
+  não há exclusão ou renumeração automática.
 - O cadastro posterior pode ocupar uma posição livre anterior às existentes.
-  A sequência de estudo é definida pela posição, não pelo ID ou instante de cadastro.
-- A conclusão é um registro do que o usuário informa ter feito. Neste recorte,
-  PATCH não exige a conclusão de posições anteriores. A sequência obrigatória
-  é aplicada ao cálculo do planejamento. Não há vínculo aula–microaulas para verificar
-  pré-requisitos de uma revisão; o usuário organiza vídeos e revisão pela posição.
-  Isso é uma simplificação explícita em relação ao produto original.
+  A listagem segue a posição, não a ordem de cadastro.
+- `PATCH /activities/{activity_id}` aceita somente `completed`: `true` conclui
+  e `false` reabre. Repetir o mesmo valor mantém o estado. Duração, ID e posição
+  não são alterados.
+- A conclusão é informada pelo usuário, não inferida pela passagem do tempo.
+  PATCH não exige concluir posições anteriores; a sequência é aplicada ao cálculo.
+- `GET /activities` inclui pendentes e concluídas. Somente pendentes entram no plano.
 
-## Validações técnicas
+## Validações de entrada
 
-Não são regras acadêmicas universais: título de 1–120 caracteres, disciplina de
-1–80, duração maior que zero e até 1440 minutos, posição no intervalo de inteiro
-positivo do SQLite (até 9223372036854775807). Espaços externos são removidos.
-Campos extras, booleanos como números e textos como `"30"` são recusados.
+| Campo | Restrição |
+|---|---|
+| Título | 1–120 caracteres |
+| Disciplina | 1–80 caracteres |
+| Duração original | Número finito maior que zero e até 1440 minutos |
+| Posição | Inteiro positivo, único, até 9223372036854775807 |
+| Conclusão | Booleano estrito |
+| Objetivo do plano | 1–500 caracteres |
+| Velocidade | Número positivo e finito; padrão 1× |
+| Disponibilidade | Uma a sete datas únicas; 0–1440 minutos finitos por data |
 
-Entradas inválidas retornam 422; posição ocupada, 409; atividade inexistente no
-PATCH, 404; banco indisponível durante a operação, 503. Nenhum desses erros deve
-ser apresentado como cadastro ou atualização bem-sucedida.
+Espaços externos dos textos são removidos. Campos extras, booleanos no lugar de
+números e números enviados como texto são recusados. Os limites de texto e
+valores são restrições técnicas do MVP, não regras acadêmicas universais.
 
-## Fora do recorte aprovado
+A diferença entre a primeira e a última data não pode exceder seis dias: o
+intervalo abrange no máximo sete dias corridos, inclusive. Datas passadas são
+aceitas para simulações reproduzíveis. A entrada pode estar fora de ordem.
 
-Alternância automática de disciplinas, hierarquia de aulas e dependências entre
-revisões/vídeos, projetos, provas, prazos de entrega, antecipação, rotina semanal,
-controle de tempo já consumido hoje, autenticação, interface própria e hospedagem
-pública da API. O código-fonte está publicado no GitHub; isso não disponibiliza
-o serviço na internet. A passagem do tempo não conclui atividades.
+## Distribuição diária
 
-As tabelas `study_plans` e `plan_items` são utilizadas pelas rotas de planos.
-Plano e itens são gravados juntos; chaves estrangeiras e rollback são testados.
+1. Filtrar atividades concluídas e ordenar as pendentes por posição.
+2. Ordenar as datas informadas. Não criar disponibilidade para datas omitidas.
+3. Para vídeos, dividir a duração original pela velocidade; para revisões,
+   preservar a duração. A duração cadastrada não é modificada.
+4. Reservar cada atividade inteira no primeiro dia elegível em que couber.
+5. Se a próxima não couber, seguir para outra data, sem tentar uma atividade
+   posterior para preencher a sobra.
+6. Se nenhuma data restante comportar a próxima atividade, ela e todas as
+   posteriores ficam em `unscheduled_activity_ids`.
 
-## Distribuição diária — etapa 4
+A sobra de um dia não é transferida a outro. O resultado inclui todas as datas,
+seus itens, os minutos planejados e restantes. Gerar um plano não conclui
+atividades. O objetivo textual é contexto para a IA; não redefine prioridades.
+A disponibilidade representa o total informado para cada novo cálculo, sem
+faixas de horário ou desconto automático de tempo já consumido.
 
-- A entrada contém objetivo (1–500 caracteres), velocidade positiva e finita e
-  de uma a sete datas únicas. A diferença entre a primeira e a última data não
-  pode superar seis dias, limitando o período a sete dias corridos, inclusive.
-- Cada data recebe de 0 a 1440 minutos. Datas não informadas não recebem atividades.
-  A entrada pode estar fora de ordem: a distribuição ordena por data e por posição.
-- Datas passadas são aceitas para simulações reproduzíveis; no MVP não há
-  inferência de "hoje" nem desconto de tempo já consumido. A disponibilidade é a
-  informada para cada novo cálculo, conforme o recorte aprovado.
-- Filtrar concluídas preserva os IDs, durações e posições originais. Gerar o plano
-  não registra conclusão nem altera a lista recebida.
-- Para vídeos, dividir duração original por velocidade; para revisões, manter
-  duração. Reservar cada atividade inteira no primeiro dia elegível em que couber.
-- Se não couber, passar ao próximo dia sem testar uma atividade posterior para
-  preencher a sobra. Se não houver data em que caiba, essa atividade e todas as
-  posteriores ficam sem alocação. A disponibilidade não utilizada não é transferida.
-- Precisão técnica: reservar centésimos de minuto, arredondando cada duração para
-  cima e cada disponibilidade para baixo. Exemplo: 10 minutos em 3× reservam 3,34;
-  disponibilidade 3,339 é considerada como 3,33. `available_minutes` na resposta
-  representa essa capacidade efetiva. Os valores originais não são alterados.
-- Cálculos internos usam frações exatas e unidades inteiras para evitar exceder
-  capacidade por erro de ponto flutuante. As respostas expressam minutos numéricos.
-- O resultado contém todas as datas informadas, seus itens, minutos planejados,
-  sobra e IDs sem espaço. O objetivo é transportado como contexto para a IA;
-  ele não reordena atividades nem muda as regras do cálculo.
+### Precisão
 
-`build_plan()` é uma função independente de HTTP, banco e Gemini. O exemplo
-`python -m examples.planner_demo` usa dados fictícios, não grava planos e não lê
-atividades reais. A API usa a mesma função e salva o resultado desde a etapa 5.
+Cada duração efetiva é arredondada para cima em centésimos de minuto, e cada
+capacidade diária, para baixo. Por exemplo, um vídeo de 10 minutos em 3× reserva
+3,34 minutos; disponibilidade de 3,339 minutos é considerada como 3,33 e não
+comporta esse vídeo. `available_minutes` representa essa capacidade efetiva.
 
-## Orientações e persistência — etapa 5
+### Exemplo
 
-- POST /study-plans lê as atividades atuais, calcula, tenta obter orientações e
-  salva um novo resultado com ID próprio. GET /study-plans/{id} somente recupera.
-- Alterar o progresso não modifica planos anteriores. A geração usa os dados
-  lidos no início da operação; mudanças simultâneas entram em uma nova geração.
-- O contexto inclui objetivo, cronograma, títulos/disciplinas/tipos de atividades
-  planejadas e quantidade sem espaço. Não inclui chave nem textos de concluídas
-  ou atividades sem alocação. Textos do usuário são separados das instruções fixas.
-- Sem itens, com mais de 50 itens ou contexto acima de 30.000 bytes, não chamar IA;
-  informar o motivo e preservar o plano completo, sem cortar atividades dele.
-- Uma tentativa por geração, timeout de 30 segundos por requisição e até 4096
-  tokens de saída. Resposta textual até 32.000 bytes, resumo de 1–1000 caracteres
-  e 1–50 dicas de 1–500 caracteres. IDs precisam estar no plano e não se repetir.
-- Campos extras são proibidos. A IA não devolve novos horários nem durações em
-  campos aceitos e não tem acesso de escrita ao banco. Texto livre ainda exige
-  revisão humana: formato correto não comprova verdade ou qualidade pedagógica.
-- Falha de acesso, limite, timeout ou resposta inválida resulta em
-  `ai.status=unavailable`, motivo explícito e `guidance=null`, sem texto simulado.
-- `201` confirma plano salvo; verifique separadamente `ai.status`. Falha de banco
-  não confirma criação. GET de ID inexistente devolve 404.
-- Persistir capacidades efetivas, minutos reservados, IDs sem espaço, resultado
-  validado da IA, modelo e métricas disponíveis. Contadores ausentes permanecem
-  nulos. Não persistir prompts, payloads brutos ou credenciais.
-- Não foi necessário alterar colunas do banco da etapa 3. Usuários dessa versão
-  preservam seus dados ao reiniciar com a nova aplicação.
+Sequência: vídeo de 30 minutos, revisão de 10 e vídeo de 20. Com velocidade 2×
+e disponibilidade de 20 minutos na primeira data e 10 na segunda:
+
+| Data | Atividade alocada | Minutos planejados | Sobra |
+|---|---|---:|---:|
+| 29/11/2026 | Primeiro vídeo | 15 | 5 |
+| 30/11/2026 | Revisão | 10 | 0 |
+
+O último vídeo fica sem alocação. A revisão não cabe na primeira sobra e não pode
+ser dividida ou ultrapassada pelo vídeo seguinte. Esse cenário pode ser executado
+com `python -m examples.planner_demo` a partir da raiz, usando o ambiente do projeto.
+
+## Planos, histórico e orientações
+
+- Cada `POST /study-plans` calcula e salva um novo resultado com ID próprio.
+- `GET /study-plans/{plan_id}` recupera o resultado salvo, sem recálculo ou chamada
+  externa. Alterar o progresso não modifica planos anteriores.
+- A geração usa as atividades lidas no início da operação. Atualizações
+  simultâneas de progresso são consideradas em uma nova geração.
+- Plano e itens são gravados na mesma transação. Falha na gravação impede
+  confirmar a criação de um resultado parcial.
+- Gemini recebe apenas o contexto do plano e pode fornecer resumo e dicas.
+  IDs citados devem pertencer ao plano e não se repetir. Campos extras que tentem
+  alterar o cronograma não são aceitos; texto livre exige revisão humana.
+- Sem orientações válidas, o plano pode ser salvo com `ai.status: "unavailable"`,
+  motivo explícito e `guidance: null`. `201` confirma plano salvo, não sucesso da IA.
+
+Os limites de contexto, formatos e motivos de indisponibilidade estão em
+[Integração com Gemini](architecture.md#integração-com-gemini).
+
+## Fora do escopo
+
+Não há alternância automática de disciplinas, hierarquia de aulas, dependências
+entre revisões e vídeos, projetos, provas, prazos de entrega, antecipação ou rotina
+recorrente. O usuário coloca revisões depois dos vídeos pela posição informada;
+o sistema não infere esses vínculos.
+
+Também não há edição geral/exclusão de atividades, autenticação, interface própria
+ou hospedagem pública da API. A publicação do código não disponibiliza o serviço.
+
+## Referência
+
+As regras de duração, progresso e sequência têm como referência o
+[Academic Hub, revisão ee0155b](https://github.com/Gc0ssta/academic-hub-api/tree/ee0155b4c1a985f300082193b19793244131dd70),
+incluindo seus requisitos, cálculos e testes de planejamento. A distribuição por
+data é uma implementação deste projeto. O Academic Hub AI não incorpora todos
+os requisitos do original, não importa seus módulos e mantém repositório próprio.
