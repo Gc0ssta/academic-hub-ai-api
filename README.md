@@ -5,7 +5,6 @@ em cada dia. **Python calcula o cronograma; Gemini fornece orientações sobre o
 plano.** Atividades, progresso e resultados são persistidos em SQLite.
 
 O projeto usa Python, FastAPI, Pydantic, SQLite e o SDK oficial Google Gen AI.
-Código, testes e documentação foram desenvolvidos com assistência de IA.
 
 [Funcionalidades](#funcionalidades) · [Instalação](#instalação) ·
 [Uso](#uso) · [API](#api) · [Testes](#testes) ·
