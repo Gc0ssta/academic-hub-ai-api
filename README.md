@@ -117,7 +117,9 @@ progresso** em `PATCH /activities/{activity_id}` com `{"completed": true}`.
 plano anterior permanece igual. Use `{"completed": false}` para reabrir a atividade.
 
 Outros pedidos estão em [examples/requests.http](examples/requests.http).
-Para experimentar somente o cálculo, sem banco nem rede:
+O [exemplo local](examples/planner_demo.py) calcula os minutos por data a partir
+de uma rotina semanal com uma exceção e gera o plano sem banco nem rede.
+Para executá-lo, use o comando abaixo.
 
 ```powershell
 .\.venv\Scripts\python.exe -m examples.planner_demo
@@ -146,7 +148,7 @@ separadamente em `ai.status`.
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-A última execução registrada aprovou **133 testes**, com bancos temporários e SDK
+A última execução registrada aprovou **145 testes**, com bancos temporários e SDK
 simulado, sem chave real ou consumo do Gemini. A integração externa foi validada
 separadamente, com criação e recuperação de um plano com orientações reais.
 [Cenários, resultados e limites das verificações](docs/testing.md).

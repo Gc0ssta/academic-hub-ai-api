@@ -12,6 +12,7 @@ persistência e acesso ao Gemini. O planejador não depende de HTTP, banco ou re
 |---|---|
 | `app/main.py` | Fábrica `create_app`, inicialização, rotas e tratamento de erros HTTP |
 | `app/schemas.py` | Modelos Pydantic de entrada, cálculo e resposta |
+| `app/availability.py` | Cálculo local dos minutos por data a partir da rotina semanal e das exceções |
 | `app/planner.py` | Distribuição determinística de atividades por data |
 | `app/database.py` | Conexões, consultas parametrizadas e transações SQLite |
 | `app/schema.sql` | Tabelas, restrições e relacionamentos |
@@ -56,6 +57,13 @@ listagem e conclusão de atividades não dependem do Gemini. Cada POST de plano
 cria um novo registro; não há deduplicação automática de pedidos repetidos.
 
 ## Planejador determinístico
+
+No [exemplo local](../examples/planner_demo.py), `gerar_disponibilidades_periodo`
+converte a rotina de segunda (0) a domingo (6) em uma lista de `DayAvailability`.
+O intervalo inclui as datas inicial e final. Uma exceção substitui os minutos
+apenas na data indicada, inclusive quando vale zero. A rotina fica intacta.
+O cálculo pode abranger várias semanas. A rota `POST /study-plans` continua
+recebendo até sete dias corridos por plano, sem cadastrar a rotina no SQLite.
 
 `build_plan` recebe modelos validados e não modifica seus argumentos. A mesma
 entrada produz o mesmo cronograma. `estimate_units` calcula a duração efetiva:

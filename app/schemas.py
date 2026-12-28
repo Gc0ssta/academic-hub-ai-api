@@ -1,11 +1,13 @@
 """Formatos e regras de validação das entradas e respostas HTTP."""
 
 from datetime import date
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SQLITE_MAX_INTEGER = 9_223_372_036_854_775_807
+DailyMinutes = Annotated[float, Field(ge=0, le=1440, allow_inf_nan=False, strict=True)]
+
 
 class ActivityCreate(BaseModel):
     """Dados fornecidos pelo usuário ao cadastrar uma atividade pendente."""
@@ -40,7 +42,7 @@ class DayAvailability(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     date: date
-    minutes: float = Field(ge=0, le=1440, allow_inf_nan=False, strict=True)
+    minutes: DailyMinutes
 
 
 class StudyPlanCreate(BaseModel):

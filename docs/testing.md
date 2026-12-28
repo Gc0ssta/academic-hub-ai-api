@@ -24,6 +24,7 @@ ou acessar o Gemini. O banco de uso local não é utilizado pela suíte.
 | `tests/test_setup.py` | Configuração, prioridade das variáveis, comando de integração e mensagens sem credenciais |
 | `tests/test_api.py` | Cadastro, validação HTTP, ordenação, posição única, concorrência, conclusão e persistência |
 | `tests/test_database.py` | Restrições SQL, parâmetros, chaves estrangeiras e rollback |
+| `tests/test_availability.py` | Rotina semanal, exceções por data, recálculo, validação de minutos e distribuição com o planejador |
 | `tests/test_planner.py` | Sequência, capacidade, atividades inteiras, velocidade, progresso, datas e precisão |
 | `tests/test_gemini.py` | Contexto, estrutura, IDs, métricas e falhas do provedor |
 | `tests/test_study_plans.py` | Criação, recuperação, replanejamento, histórico e transações |
@@ -38,6 +39,10 @@ falha provocada depois das inserções e antes do commit confirma rollback de
 plano e itens, resposta `503` e preservação das atividades existentes.
 
 ## Resultados registrados
+
+Em **28/12/2026**, a suíte local passou nos **145 testes** com Python 3.12.0,
+incluindo 12 casos de disponibilidade. O `pip check` não detectou incompatibilidades.
+Essa execução usou o SDK simulado.
 
 Validações realizadas em **29/11/2026**, na API `0.5.0`, com Python 3.12.0:
 
