@@ -5,6 +5,7 @@ em cada dia. **Python calcula o cronograma; Gemini fornece orientações sobre o
 plano.** Atividades, progresso e resultados são persistidos em SQLite.
 
 O projeto usa Python, FastAPI, Pydantic, SQLite e o SDK oficial Google Gen AI.
+A [interface local](#interface-local) de disponibilidade usa React e TypeScript.
 
 [Funcionalidades](#funcionalidades) · [Instalação](#instalação) ·
 [Uso](#uso) · [API](#api) · [Testes](#testes) ·
@@ -52,7 +53,30 @@ e **Execute**. O contrato OpenAPI está em
 [/openapi.json](http://127.0.0.1:8000/openapi.json). Ctrl+C encerra o servidor.
 
 O arquivo `academic_hub.sqlite3` é criado automaticamente na raiz do projeto.
-Os dados permanecem entre reinícios; não é necessário instalar um servidor SQLite.
+Os dados permanecem entre reinícios. O SQLite funciona sem servidor separado.
+
+### Interface local
+
+Com a API na porta 8000 e o Node.js 24 instalado, abra outro terminal na raiz
+do projeto e execute os comandos abaixo. O front-end é opcional.
+
+```powershell
+Set-Location frontend
+npm.cmd ci
+npm.cmd run dev
+```
+
+Abra [Academic Hub AI](http://127.0.0.1:5173). Em **Disponibilidade**, cadastre a
+rotina ou edite os sete dias juntos. Selecione uma data no calendário ou use
+**Nova exceção**. Registrar zero deixa a data sem tempo de estudo. Remover o
+ajuste restaura a rotina. **Hoje** mostra o tempo disponível na data atual.
+As alterações são gravadas pela API na mesma base usada pelo Swagger.
+
+O servidor de desenvolvimento do Vite encaminha apenas as rotas de disponibilidade
+para a API local. A interface não requer chave do Gemini. Dentro de `frontend`,
+`npm.cmd test` executa os testes de calendário e de chamadas HTTP simuladas.
+`npm.cmd run build` verifica os tipos e gera a versão estática em `dist`.
+Para servir essa versão, o servidor precisa encaminhar `/availability` à API.
 
 ### Configurar Gemini
 
@@ -194,8 +218,8 @@ separadamente, com criação e recuperação de um plano com orientações reais
 
 ## Segurança e limitações
 
-- MVP para uso local e individual, sem autenticação, interface própria ou
-  hospedagem. Publicar o código no GitHub não disponibiliza a API na internet.
+- Uso local e individual, sem autenticação ou hospedagem. As telas cobrem
+  disponibilidade. As operações de atividades e planos ficam na API e no Swagger.
 - `.env`, banco local e ambiente virtual são ignorados pelo Git;
   `.env.example` contém apenas a configuração de exemplo, sem credencial.
 - Objetivo, cronograma e dados das atividades planejadas são enviados ao Google.

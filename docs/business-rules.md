@@ -125,8 +125,9 @@ entre revisões e vídeos, projetos, provas, prazos de entrega ou antecipação.
 O usuário coloca revisões depois dos vídeos pela posição informada;
 o sistema não infere esses vínculos.
 
-Também não há edição geral/exclusão de atividades, autenticação, interface própria
-ou hospedagem pública da API. A publicação do código não disponibiliza o serviço.
+A interface local permite configurar e consultar a disponibilidade. Atividades
+e planos permanecem acessíveis pela API. Não há edição geral ou exclusão de
+atividades, autenticação ou hospedagem pública da API.
 
 ## Referência
 
