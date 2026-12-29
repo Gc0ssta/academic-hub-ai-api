@@ -8,7 +8,8 @@ O projeto usa Python, FastAPI, Pydantic, SQLite e o SDK oficial Google Gen AI.
 
 [Funcionalidades](#funcionalidades) · [Instalação](#instalação) ·
 [Uso](#uso) · [API](#api) · [Testes](#testes) ·
-[Segurança e limitações](#segurança-e-limitações) · [Documentação](#documentação)
+[Segurança e limitações](#segurança-e-limitações) ·
+[Decisões de arquitetura](docs/decisions/README.md) · [Documentação](#documentação)
 
 ## Funcionalidades
 
@@ -174,12 +175,30 @@ separadamente, com criação e recuperação de um plano com orientações reais
 
 ## Documentação
 
+Os [registros de decisão arquitetural (ADRs)](docs/decisions/README.md)
+explicam as escolhas e as alternativas consideradas, como
+[por que o cronograma é calculado em Python](docs/decisions/003-planejamento-deterministico.md).
+
+### API atual · 0.5.0
+
 | Documento | Conteúdo |
 |---|---|
 | [Arquitetura](docs/architecture.md) | Componentes, fluxo, persistência, integração e segurança |
 | [Regras de negócio](docs/business-rules.md) | Cadastro, progresso, sequência, capacidade e escopo |
 | [Testes e validação](docs/testing.md) | Execução, cenários cobertos, evidências e limitações |
 | [Exemplos HTTP](examples/requests.http) | Pedidos para uso com o servidor local |
+
+### Evolução planejada
+
+A API atual utiliza [três tabelas](app/schema.sql) e preserva os planos anteriores.
+O modelo de 18 tabelas prevê um plano vigente por trimestre e histórico de
+simulados. Essa mudança ainda não foi implementada.
+
+| Documento | Conteúdo |
+|---|---|
+| [Requisitos](docs/requirements.md) | Planejamento trimestral, progresso, materiais e simulados |
+| [Diagrama e entregas](docs/roadmap.md) | Relações entre as tabelas, ordem de implementação e critérios de validação |
+| [Modelo de dados em DBML](docs/model.dbml) | Campos, chaves e restrições propostas |
 
 O [Academic Hub original](https://github.com/Gc0ssta/academic-hub-api) serviu de
 referência para regras de estudo. Este repositório é independente e não importa

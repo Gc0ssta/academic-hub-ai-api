@@ -1,7 +1,7 @@
 # Arquitetura
 
 [Visão geral e instalação](../README.md) · [Regras de negócio](business-rules.md) ·
-[Testes](testing.md)
+[Testes](testing.md) · [Decisões de arquitetura](decisions/README.md)
 
 ## Componentes e tecnologias
 

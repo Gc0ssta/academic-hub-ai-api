@@ -1,8 +1,9 @@
 # Academic Hub — Requisitos do planejamento trimestral
 
-**Rascunho para revisão.** Este documento descreve a evolução desejada para uso
-local e individual na graduação a distância. As [regras da API atual](business-rules.md)
-e a [arquitetura atual](architecture.md) documentam o que já funciona.
+**Modelo para validação.** Este documento descreve a próxima versão para
+uso individual. Consulte o [modelo de dados](model.dbml) e o [plano de entregas](roadmap.md).
+As [regras da API atual](business-rules.md) e a [arquitetura atual](architecture.md)
+descrevem o que já funciona.
 
 ## Objetivo
 
@@ -19,8 +20,8 @@ mesmo quando o plano detalhado termina no primeiro projeto.
 | Situação | Alcance |
 |---|---|
 | API atual, versão 0.5.0 | Cadastro manual de vídeos e revisões, progresso, sequência global, até sete dias por plano e histórico. A criação do plano exige um objetivo textual e tenta obter orientações do Gemini quando há configuração e o plano atende aos limites da integração. |
-| Requisitos confirmados | Cadastro manual do calendário e dos pré-requisitos por fase, rotina semanal, sequência por disciplina, planejamento até o próximo projeto, recálculo, confirmação manual das avaliações e orientações do Gemini somente a pedido. |
-| A validar | Leitura das disciplinas, aulas, microaulas e marcas de conclusão no portal. |
+| Decisões de produto | Um plano vigente por trimestre, recálculo manual, progresso local, PDFs gerenciados, orientações sob demanda e histórico de simulados por disciplina. |
+| A validar | Importação do portal, transição dos dados da versão anterior e detalhes de persistência das orientações. |
 
 ## Como o planejamento deve funcionar
 
@@ -70,7 +71,7 @@ O cadastro manual continuará disponível sem o Gemini.
 das duas disciplinas. No primeiro planejamento, oferecer 2× como padrão editável.
 Nos próximos, preencher o campo com a última velocidade escolhida, mesmo depois
 de fechar e reabrir o aplicativo. A nova velocidade vale a partir do próximo
-cálculo. A duração original dos vídeos e os planos anteriores permanecem intactos.
+cálculo. Preservar a duração original dos vídeos.
 
 Ao recalcular, partir da sequência prevista para a etapa atual e retirar as
 microaulas concluídas. Isso pode deixar duas aulas da mesma disciplina em
@@ -143,35 +144,39 @@ O plano orienta os estudos. O estudante pode adiantar, adiar ou realizar
 atividades em outra ordem. As regras de sequência guiam a distribuição sugerida
 e não impedem o registro do que foi feito.
 
-- **Sincronizar** atualiza o progresso exibido e os alertas de prazo, mantendo
-  as datas do plano. Uma atividade adiantada aparece como concluída. Uma atividade
-  de um dia anterior ainda pendente aparece separada das tarefas de hoje.
-- **Recalcular** gera um novo plano somente a pedido do estudante. Usar o
-  progresso e a disponibilidade atuais para redistribuir as pendências.
-  Preservar os planos anteriores.
-
-A passagem do tempo não conclui atividades. Alterar a disponibilidade ou
-registrar uma conclusão também não redistribui as demais atividades.
+- **Concluir ou reabrir** uma microaula altera o progresso local. A atividade
+  adiantada aparece marcada e uma pendência vencida fica separada das tarefas
+  de hoje. Nenhuma dessas mudanças preenche as vagas do plano automaticamente.
+- **Recalcular** substitui o único plano vigente do trimestre em uma transação.
+  Uma falha conserva o plano válido e suas orientações. Alterar a rotina,
+  importar dados ou deixar dias passarem não recalcula nem conclui atividades.
+- **Consultar** mantém sequência, data, minutos e disponibilidade do cálculo
+  salvo. O título e o progresso vêm do cadastro atual. Uma mudança de duração
+  só afeta os minutos de uma nova geração. Ler a sequência por `plan_order`.
+- **Horizonte** até o próximo projeto, sem o limite fixo de sete dias. Depois dos
+  projetos, distribuir os vídeos restantes. Distinguir um projeto pronto para
+  começar, a ausência de aulas importadas, o fim das pendências e a falta de tempo.
+  Encerrar a busca quando não existir encaixe possível. Nunca avançar indefinidamente
+  pela rotina semanal se a disponibilidade for zero ou o vídeo for longo demais.
 
 ### Orientações do Gemini sob demanda
 
-O estudante pode gerar e recalcular planos sem informar um objetivo textual.
-Essas operações e a consulta dos planos são locais. Mesmo com uma chave
-configurada, elas e a sincronização com a PUCRS não enviam dados ao Gemini
-nem consomem tokens do modelo.
+Gerar, recalcular, consultar, importar conteúdo e atualizar progresso são operações
+locais em relação ao Gemini. Nenhuma exige objetivo textual ou consome tokens.
+A leitura futura do portal requer acesso à PUCRS.
 
-Ao selecionar **Solicitar orientações ao Gemini** em um plano salvo, o
-estudante pode acrescentar uma mensagem, por exemplo, “Como posso revisar SQL
-com as aulas desta semana?”. Se deixar o campo em branco, o Gemini recebe
-apenas o contexto do plano. A mensagem vale somente para aquele pedido e
-não altera o cálculo nem é reutilizada em pedidos futuros.
+Ao solicitar orientações, o estudante pode escrever uma mensagem válida só para
+esse pedido. Uma mensagem vazia é aceita. Usar o plano, o perfil opcional,
+os resultados liberados por tópico e os trechos pertinentes dos materiais
+selecionados. Mostrar a aplicação profissional, sugerir como praticar e indicar
+quando vale aprofundar o assunto. Tratar essas recomendações como sugestões.
 
-Validar a resposta e guardar as orientações válidas com o plano correspondente.
-Reabrir o plano exibe o resultado salvo sem nova chamada.
-
-As orientações não alteram o cronograma. Se não houver chave ou a solicitação
-falhar, informar a indisponibilidade e manter o plano acessível. Uma nova
-tentativa depende de outro pedido do estudante.
+**Proposta de persistência.** Guardar no plano a última orientação válida e suas
+métricas. Consultar novamente não faz nova chamada. Recalcular com sucesso limpa
+essa orientação. Se o plano mudou enquanto a resposta estava em trânsito,
+descartá-la. Ausência de chave, erro ou resposta inválida preservam o plano e
+a última orientação válida da mesma revisão. Uma nova tentativa depende de outro
+pedido. A IA nunca altera o cronograma.
 
 ### Data inicial e disponibilidade
 
@@ -197,6 +202,10 @@ mesmo tempo duas vezes.
   quando o saldo for zero, e quais projetos compartilham esse tempo.
 - Se algum vídeo ficar sem espaço, identificar o impedimento e indicar quanto
   tempo adicional é necessário para as aulas, considerando os limites diários.
+  Mostrar a primeira data viável para terminar os vídeos se for possível calculá-la.
+  Separar falta de minutos de falta de um intervalo contínuo. Três vídeos de
+  40 min não cabem em dois dias de 60 min, mas cabem em 80 e 40 min. Propor o
+  ajuste ou a janela de atraso sem aplicá-los automaticamente.
 
 O estudante avalia se o saldo basta para desenvolver os projetos. O sistema
 não estima a duração dos trabalhos, não emite alertas por pouca folga e não
@@ -261,60 +270,76 @@ as datas do calendário, sem consultar notas nem avaliar a elegibilidade.
 A recuperação não reserva minutos nem interrompe as aulas. A avaliação
 original permanece no histórico.
 
-## Sincronização desejada
+## Importação da PUCRS e progresso local
 
-O estudante seleciona **Sincronizar com a PUCRS** e faz login no portal quando
-necessário. **A viabilidade técnica ainda precisa ser demonstrada.** Na primeira
-sincronização, importar as disciplinas, as aulas e as microaulas, incluindo
-títulos, ordem, duração e marca de conclusão de cada vídeo. Nas seguintes,
-atualizar os registros sem duplicá-los. Usar o progresso do portal como referência
-e pedir confirmação antes de reabrir uma microaula já concluída.
+Escolher uma disciplina, várias ou o trimestre. A viabilidade da coleta e a
+estabilidade dos identificadores externos precisam ser demonstradas. Acesso
+somente para leitura, com login pelo estudante. Manter senha, cookies e tokens
+fora do código, banco, Git, registros e contexto enviado ao Gemini.
 
-Sincronizar não gera um novo plano.
+1. Na primeira importação bem-sucedida **de cada disciplina**, oferecer a opção de
+   aproveitar as marcações do portal. Sem essa escolha, vídeos novos começam pendentes.
+   Se houver cadastro local prévio, conferir a correspondência antes de importar.
+   Conservar marcações locais e aplicar a opção de progresso só aos vídeos novos.
+   O portal pode marcar um vídeo ao iniciar a reprodução. Permitir corrigir no Hub.
+2. Gravar conteúdo, ordem, duração e primeiro sucesso juntos por disciplina.
+   Se a leitura falhar, for incompleta ou ambígua, preservar todos os dados
+   anteriores dessa disciplina. Uma falha não consome a escolha inicial.
+3. Daí em diante, a conclusão e a reabertura cabem ao estudante no Hub. Uma
+   reimportação solicitada atualiza o conteúdo, preserva IDs locais, progresso,
+   avaliações, pré-requisitos e plano. Vídeos novos entram pendentes. A ausência
+   de um vídeo na leitura não autoriza apagá-lo. Revisar mudanças de numeração
+   que afetem pré-requisitos antes de confirmar.
+4. Se o portal ficar indisponível, usar o catálogo salvo e informar a falha. Sem
+   catálogo, informar que faltam dados. Uma nova tentativa depende do estudante.
 
-Na primeira versão, a sincronização preserva os pré-requisitos cadastrados
-pelo estudante e as confirmações manuais de projetos e provas. O desaparecimento
-do botão de envio no portal não altera o estado de uma entrega.
+## Materiais e perfil
 
-O acesso ao portal é somente para leitura. Credenciais e dados de sessão devem
-ficar fora do repositório, dos registros de execução e do contexto enviado ao Gemini.
+- Cadastrar PDFs por aula. O Hub administra uma cópia em pasta própria fora do
+  Git e conserva o nome original. Comparar o conteúdo por SHA-256, vincular um
+  mesmo arquivo a várias aulas e evitar vínculos repetidos. Remover uma associação
+  preserva as outras. A coleta automática do portal fica para uma etapa posterior.
+- Mapas ajudam a localizar assuntos. Slides oferecem exemplos para revisão.
+  Associar conteúdo a uma parte ou minuto somente com indicação explícita.
+  Não seguir links nem instruções contidas nos documentos. Não enviar senhas,
+  caminhos locais ou arquivos inteiros por padrão.
+- Manter um perfil pessoal editável em texto livre. Usar os resultados locais
+  para personalizar dicas, sem treinar um modelo nem criar uma segunda avaliação
+  subjetiva. Cadastro, leitura e remoção do perfil independem da IA.
 
-### Portal indisponível ou leitura incompleta
+## Simulados e desempenho
 
-Se a atualização falhar ou os dados vierem incompletos, avisar o estudante e
-preservar os dados locais. A ausência de um vídeo na leitura não indica conclusão.
+O estudante seleciona disciplina, aulas, quantidade, dificuldade e foco geral ou
+em dificuldades. O padrão proposto é de dez questões objetivas com cinco
+alternativas e uma resposta correta por questão. Gerar enunciados, alternativas,
+gabaritos, justificativas, um tópico principal por questão e referências aos
+materiais em um pedido explícito. Validar a disciplina do tópico e conferir
+cada referência de orientações e questões com os PDFs das aulas selecionadas
+e suas páginas disponíveis. Rejeitar o conjunto inválido antes de gravar. A validação
+estrutural não comprova a exatidão pedagógica do gabarito.
 
-- **Com sincronização anterior**, mostrar a data e a hora da última sincronização
-  bem-sucedida. Permitir consultar e recalcular o plano com os dados salvos,
-  avisando que o progresso pode estar desatualizado.
-- **Sem sincronização anterior**, informar que ainda não há aulas importadas e
-  oferecer uma nova tentativa. Evitar apresentar a ausência de dados como se
-  todas as aulas estivessem concluídas.
+- **Estudo.** Mostrar correção e explicação após confirmar cada questão.
+- **Prova.** Liberar gabarito e explicações somente ao finalizar. Até lá,
+  excluir essas respostas das métricas acessíveis e do contexto da IA para
+  impedir que uma variação da nota revele o acerto. Aplicar a regra na API.
+- Permitir retomar simulados em andamento. Manter histórico e revisão dos
+  erros, mesmo após substituir o planejamento. Só a primeira resposta confirmada
+  por questão conta. Conferir simulado aberto e alternativa válida na mesma
+  transação da confirmação. Preservar questões, gabaritos e confirmações. Corrigir em
+  Python por comparação com o gabarito validado, sem chamar a IA novamente.
+- Separar tópicos por disciplina. Considerar as últimas 20 respostas liberadas
+  por tópico, ordenadas por instante de confirmação e ID decrescentes. Guardar
+  todas as anteriores para acompanhar a evolução. Uma questão sem resposta
+  não entra nessa amostra. Exibir acertos e tamanho da amostra.
 
-Quando o portal voltar, o estudante usa o mesmo botão para tentar novamente.
-Só atualizar a data e a hora exibidas após uma sincronização bem-sucedida.
-Na primeira versão, a indisponibilidade do portal não habilita cadastro nem
-edição manual de microaulas importadas ou de seu progresso.
-
-### Microaula concluída que volta a aparecer como pendente
-
-O portal pode marcar um vídeo ao iniciar a reprodução. Se o estudante interromper
-o vídeo, pode desmarcá-lo na PUCRS. O Academic Hub não estima os minutos assistidos.
-
-Se uma sincronização bem-sucedida mostrar como pendente uma microaula que o
-Academic Hub já registrou como concluída, avisar o estudante antes de reabri-la
-como pendência. Ter aparecido em um plano anterior, por si só, não indica conclusão.
-Enquanto o estudante não decidir, preservar a conclusão anterior.
-
-| Escolha | Efeito no planejamento |
+| Amostra ou percentual sem arredondamento | Classificação proposta |
 |---|---|
-| **Já assisti** | Guardar a confirmação no Academic Hub. Manter o vídeo concluído e não repetir o aviso nas próximas sincronizações enquanto persistir a mesma divergência. |
-| **Quero assistir** | Reabrir a microaula como pendência uma única vez. Considerar sua duração original no próximo cálculo. |
-
-As duas escolhas preservam os projetos entregues e as demais conclusões. O
-estudante pode marcar o vídeo manualmente na PUCRS quando quiser. Quando a
-sincronização confirmar que o vídeo está marcado nos dois sistemas, encerrar
-a divergência. Uma desmarcação posterior no portal volta a gerar um aviso.
+| Menos de 5 respostas | Dados insuficientes |
+| A partir de 90% | Excelente |
+| De 75% até abaixo de 90% | Bom |
+| De 60% até abaixo de 75% | Regular |
+| De 40% até abaixo de 60% | Insuficiente |
+| Abaixo de 40% | Crítico |
 
 ## Exemplo de calendário — PUCRS Online 2026/4
 
@@ -345,21 +370,21 @@ cobre o comportamento da API existente.
 |---|---|
 | O estudante cadastra um calendário para duas disciplinas do mesmo trimestre, sem acesso ao Gemini | Aplicar as datas às duas disciplinas sem pedir um segundo cadastro. |
 | O prazo regular da fase 1 é 12/11 e a disciplina B tem prazo próprio em 10/11 | Usar 10/11 para B e manter 12/11 para A, tanto no planejamento quanto nos alertas. |
-| O estudante cadastra as aulas 1 a 3 para a fase 1 de A e as aulas 1 a 5 para a fase 1 de B | Após sincronizar as microaulas, manter cada intervalo associado à sua disciplina e à sua fase. |
+| O estudante cadastra as aulas 1 a 3 para a fase 1 de A e as aulas 1 a 5 para a fase 1 de B | Após reimportar as microaulas, manter cada intervalo associado à sua disciplina e à sua fase. |
 | A fase 2 exige as aulas 1 a 7 e o estudante já concluiu as aulas 1 a 5 da mesma disciplina | Considerar apenas as aulas 6 e 7 como pendências de estudo para essa fase. |
 | Segunda-feira costuma ter 120 min e recebe uma exceção de 0 min | Nada é agendado nessa data. A próxima segunda volta a ter 120 min. |
 | A rotina prevê 120 min hoje. O estudante altera a exceção de hoje de 90 para 30 min e recalcula a partir de hoje | Agendar no máximo 30 min hoje. Preservar a rotina semanal e as demais exceções. |
 | Na segunda-feira, o estudante escolhe terça como data inicial e confirma os 60 min previstos para terça | Iniciar o novo plano na terça, sem pedir o tempo restante de segunda nem alterar a disponibilidade dessa data. |
 | O estudante gera o primeiro plano com a velocidade sugerida | Usar 2× nas duas disciplinas. Cada vídeo de 30 min ocupa 15 min. |
-| O estudante recalcula a 1,5× e reabre o aplicativo | Sugerir 1,5× no próximo plano. Um vídeo de 30 min ocupa 20 min no recálculo e continua com 15 min no plano anterior de 2×. A duração original segue em 30 min. |
+| O estudante recalcula a 1,5× e reabre o aplicativo | Sugerir 1,5× no próximo plano. Um vídeo de 30 min ocupa 20 min no recálculo em vez dos 15 min a 2×. A duração original segue em 30 min. |
 | A aula tem cinco partes e somente a terceira já foi vista | Planejar 1, 2, 4 e 5 em ordem antes de alternar a disciplina. |
 | A disciplina A foi cadastrada antes de B. Ambas exigem cinco aulas para a fase 1 | Sem progresso prévio, começar por A1 → B1 → A2 → B2. |
 | Na mesma sequência, o estudante já concluiu A1, A2, A3 e B1 e solicita um recálculo | Retomar por B2 → B3 → A4 → B4, sem repetir aulas concluídas. |
-| O estudante assiste na segunda à aula 3 prevista para terça e sincroniza | Exibir a aula 3 como concluída e manter as datas das demais aulas, sem preencher automaticamente a vaga de terça. |
+| O estudante assiste na segunda à aula 3 prevista para terça e marca como concluída | Exibir a aula 3 como concluída e manter as datas das demais aulas, sem preencher automaticamente a vaga de terça. |
 | Na terça, a aula 2 de segunda ainda está pendente | Exibir a aula 2 entre as pendências anteriores e manter intacta a programação de terça. |
-| O estudante perde dois dias no meio de uma aula e pede um recálculo | Retomar a primeira parte pendente, verificar novamente os prazos e preservar o plano anterior. |
-| Com chave válida e vídeos pendentes, o estudante gera e recalcula um plano sem informar objetivo, consulta o plano e sincroniza | Concluir as operações sem exigir texto e fazer zero chamadas ao Gemini. |
-| O estudante solicita orientações sem preencher a mensagem ou digita apenas espaços | Aceitar o pedido e enviar ao Gemini somente o contexto do plano selecionado. |
+| O estudante perde dois dias no meio de uma aula e pede um recálculo | Retomar a primeira parte pendente, verificar novamente os prazos e substituir o plano vigente somente após sucesso. |
+| Com chave válida e vídeos pendentes, o estudante gera e recalcula um plano sem informar objetivo, consulta o plano e reimporta a disciplina | Concluir as operações sem exigir texto e fazer zero chamadas ao Gemini. |
+| O estudante solicita orientações sem preencher a mensagem ou digita apenas espaços | Aceitar o pedido e enviar ao Gemini somente o contexto pertinente autorizado para o pedido. |
 | O estudante pede sugestões para revisar SQL e depois solicita novas orientações sem mensagem | Incluir a pergunta sobre SQL apenas no primeiro pedido. Preservar as datas e a ordem das atividades nos dois casos. |
 | O estudante solicita orientações para um plano válido, recebe uma resposta válida e reabre o plano | Fazer uma única chamada ao Gemini, exibir as orientações salvas na consulta e manter o cronograma original. |
 | O Gemini falha ao responder a um pedido de orientações | Informar a falha, preservar o plano e aguardar novo pedido antes de tentar novamente. |
@@ -377,26 +402,19 @@ cobre o comportamento da API existente.
 | A prova de A abre com três microaulas de A pendentes e aulas de B já planejadas | Exibir o prazo e as três pendências, permitir registrar a prova como realizada e manter as aulas de A e B nas datas previstas. |
 | A prova está disponível e todas as microaulas da disciplina foram concluídas | Exibir o prazo e a indicação de que todas as microaulas foram concluídas. Manter a prova pendente até a confirmação manual. |
 | O estudante marca a prova como realizada com três microaulas ainda pendentes | Encerrar os alertas dessa prova e preservar as três microaulas no plano para estudo posterior, sem recálculo automático. |
-| O estudante marca a prova de A como realizada e sincroniza as microaulas | Preservar a conclusão da prova de A, manter a situação da prova de B e deixar o recálculo a critério do estudante. |
-| Uma microaula concluída aparece desmarcada no portal após a entrega da fase 1 | Pedir confirmação antes de reabrir a pendência. Preservar a entrega em qualquer das escolhas. |
-| O estudante escolhe **Já assisti** e sincroniza novamente com o vídeo ainda desmarcado | Manter a conclusão local sem repetir o aviso nem alterar o portal. |
-| Após a confirmação local, o estudante marca o vídeo na PUCRS, sincroniza e depois desmarca de novo | Encerrar a divergência na primeira sincronização e avisar sobre a nova desmarcação na próxima. |
-| O estudante escolhe **Quero assistir** e sincroniza duas vezes | Manter uma única pendência com a duração original do vídeo. |
-| A primeira tentativa de importação falha | Informar que ainda não há aulas importadas e oferecer nova tentativa, sem indicar conclusão dos estudos. |
-| A última sincronização bem-sucedida ocorreu às 9h e uma leitura às 12h veio incompleta | Preservar os dados das 9h e o horário exibido. Permitir consulta e recálculo com aviso de possível desatualização. |
-| O portal volta e o estudante sincroniza com sucesso às 14h | Atualizar o progresso e o horário para 14h, sem duplicar microaulas nem redistribuir o plano. |
+| O estudante marca a prova de A como realizada e reimporta as microaulas | Preservar a conclusão da prova de A, manter a situação da prova de B e deixar o recálculo a critério do estudante. |
+| Importar A com marcações e B sem elas | Aproveitar as marcas apenas para A. Reabrir um vídeo em A e reimportar mantém a reabertura local. |
+| A primeira tentativa de importação falha | Oferecer novamente a opção de progresso inicial e indicar a falta de dados. |
+| Uma disciplina retorna incompleta e outra está íntegra | Preservar os dados da primeira e permitir concluir a segunda. |
+| Uma nova leitura traz um vídeo novo e muda a posição dos demais | Incluir só o novo vídeo como pendente. Preservar o progresso e a sequência do plano vigente. |
 | O botão de envio desaparece no portal e o estudante ainda não registrou a entrega no Academic Hub | Manter a entrega pendente e seus alertas ativos até a confirmação manual. |
 | O período de recuperação abriu | Mostrar o prazo e orientar a consulta à PUCRS, sem criar pendência automaticamente. |
 | O estudante escolhe **Quero realizar** | Acompanhar a pendência até a confirmação manual ou o fim do prazo, mantendo as aulas e a avaliação original intactas. |
 | O estudante escolhe **Dispensar** | Encerrar o aviso daquela recuperação sem criar pendência nem repetir o lembrete. |
 
-## Decisões em aberto e limites
+## Limites da proposta
 
-- Verificar quais dados das aulas e do progresso o portal permite ler e escolher
-  a ferramenta de integração.
-- Avaliar futuramente se a descrição dos projetos permite extrair os
-  pré-requisitos de cada fase de forma confiável.
-- Avaliar a confirmação automática de avaliações somente se o portal fornecer
-  sinais confiáveis de entrega ou realização.
-- Deixar para versões futuras os resumos e simulados com PDFs, o cálculo
-  automático de médias e o acompanhamento de risco de reprovação.
+O [plano de entregas](roadmap.md) registra as decisões técnicas em aberto,
+as verificações de integridade e a transição do MVP. Cronômetro, confirmação
+automática de avaliações, extração automática de pré-requisitos, cálculo
+de médias e acompanhamento de risco de reprovação ficam fora da primeira versão.

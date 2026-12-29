@@ -1,0 +1,226 @@
+// Academic Hub AI | Modelo alvo para revisão. Não executa migrações.
+// Ver requirements.md e roadmap.md. SQLite local, uma pessoa.
+// Datas AAAA-MM-DD em Brasília. Instantes com precisão uniforme em UTC.
+// Ativar chaves estrangeiras em cada conexão. Validar datas, JSON e escopo
+// entre tabelas na aplicação. Os campos portal_id aguardam validação na PUCRS.
+// Importação manual de dados locais pode usar IDs externos nulos.
+
+Table terms [headercolor: #244a78] {
+  id integer [pk]
+  code text [unique, not null, note: 'Trimestre selecionado, por exemplo 2026/4.']
+  portal_id text [unique, note: 'Vínculo proposto com o período na PUCRS, após validar o identificador.']
+  Note: 'O trimestre agrupa as disciplinas. É possível importar todas ou escolher apenas algumas.'
+}
+
+Table subjects [headercolor: #244a78] {
+  id integer [pk]
+  term_id integer [not null, ref: > terms.id]
+  portal_id text [check: `length(trim(portal_id)) > 0`]
+  name text [not null]
+  registration_order integer [not null, check: `typeof(registration_order) = 'integer' AND registration_order > 0`]
+  imported_at text [note: 'Primeira importação completa desta disciplina, em UTC. Permanece vazio até o sucesso e não muda na reimportação.']
+  indexes {
+    (term_id, portal_id) [unique]
+    (term_id, registration_order) [unique]
+  }
+  Note: 'Cada disciplina pertence a um trimestre. Conservar a ordem local de cadastro após a importação inicial.'
+}
+
+Table lessons [headercolor: #244a78] {
+  id integer [pk]
+  subject_id integer [not null, ref: > subjects.id]
+  portal_id text [check: `length(trim(portal_id)) > 0`]
+  lesson_number integer [not null, check: `typeof(lesson_number) = 'integer' AND lesson_number > 0`]
+  title text
+  indexes {
+    (subject_id, portal_id) [unique]
+    (subject_id, lesson_number) [unique]
+  }
+  Note: 'Aula dentro de uma disciplina. Mudanças de numeração exigem verificar os intervalos de pré-requisitos.'
+}
+
+Table micro_lessons [headercolor: #244a78] {
+  id integer [pk, note: 'Identidade local preservada pelos planos.']
+  lesson_id integer [not null, ref: > lessons.id]
+  portal_id text [check: `length(trim(portal_id)) > 0`]
+  part_number integer [not null, check: `typeof(part_number) = 'integer' AND part_number > 0`]
+  title text [not null]
+  duration_minutes real [not null, check: `duration_minutes > 0 AND duration_minutes <= 1440`]
+  completed integer [not null, default: 0, check: `completed IN (0,1)`, note: '0 = pendente, 1 = concluída. Progresso local após a primeira importação.']
+  indexes {
+    (lesson_id, portal_id) [unique]
+    (lesson_id, part_number) [unique]
+  }
+  Note: 'A posição ordena as partes. A identidade externa permite reconhecer o vídeo mesmo se o título mudar. Na reimportação, atualizar o conteúdo sem escrever em completed.'
+}
+
+// Calendário compartilhado. Uma linha por combinação de trimestre, avaliação e período.
+// Exemplo de combinação: 2026/4, project_1, regular.
+Table term_periods [headercolor: #ac5d24] {
+  term_id integer [not null, ref: > terms.id]
+  kind text [not null, check: `kind IN ('project_1','project_2','exam')`]
+  period text [not null, check: `period IN ('regular','late','recovery')`]
+  starts_on text [not null]
+  ends_on text [not null, check: `starts_on <= ends_on`]
+
+  indexes {
+    (term_id, kind, period) [pk]
+  }
+  Note: 'Datas inclusivas em AAAA-MM-DD, no horário de Brasília. Cada período tem datas próprias. A data final inclui o dia inteiro.'
+}
+
+// A situação da avaliação pertence a uma disciplina específica do trimestre.
+Table assessments [headercolor: #ac5d24] {
+  id integer [pk]
+  subject_id integer [not null, ref: > subjects.id]
+  kind text [not null, check: `kind IN ('project_1','project_2','exam')`]
+  first_lesson_number integer
+  last_lesson_number integer
+  status text [not null, default: 'pending', check: `status IN ('pending','completed','not_done')`]
+  confirmed_at text [note: 'Momento da confirmação manual no Hub. O envio na PUCRS pode ter ocorrido antes.']
+  late_accepted integer [not null, default: 0, check: `late_accepted IN (0,1)`, note: 'Preferência de planejamento por avaliação. As datas oficiais permanecem iguais.']
+  recovery_status text [not null, default: 'undecided', check: `recovery_status IN ('undecided','requested','dismissed','completed')`]
+
+  indexes {
+    (subject_id, kind) [unique]
+  }
+  checks {
+    `(first_lesson_number IS NULL AND last_lesson_number IS NULL) OR (kind <> 'exam' AND first_lesson_number IS NOT NULL AND last_lesson_number IS NOT NULL AND typeof(first_lesson_number) = 'integer' AND typeof(last_lesson_number) = 'integer' AND first_lesson_number >= 1 AND last_lesson_number >= first_lesson_number)`
+    `(status = 'pending' AND confirmed_at IS NULL) OR (status <> 'pending' AND confirmed_at IS NOT NULL)`
+    `kind <> 'exam' OR status <> 'not_done'`
+  }
+  Note: 'Projetos sem intervalo aguardam configuração. Para provas, o intervalo é sempre vazio. O prazo vencido não confirma nenhuma ação. A recuperação é opcional e preserva a situação original.'
+}
+
+// A exceção substitui somente uma janela (início e fim), sem copiar as demais.
+Table assessment_period_overrides [headercolor: #ac5d24] {
+  assessment_id integer [not null, ref: > assessments.id]
+  period text [not null, check: `period IN ('regular','late','recovery')`]
+  starts_on text [not null]
+  ends_on text [not null, check: `starts_on <= ends_on`]
+
+  indexes {
+    (assessment_id, period) [pk]
+  }
+  Note: 'Usar o ajuste da avaliação e do período quando existir. Na ausência dele, buscar o padrão por trimestre da disciplina, tipo de avaliação e período. Sem nenhum dos dois, não inventar datas.'
+}
+
+Table weekly_availability [headercolor: #087662] {
+  weekday int [pk, not null, check: `typeof(weekday) = 'integer' AND weekday BETWEEN 0 AND 6`, note: '0 = segunda-feira, 6 = domingo.']
+  minutes real [not null, check: `minutes BETWEEN 0 AND 1440`]
+
+  Note: 'Uma linha por dia da semana. O aplicativo verifica se os sete dias foram cadastrados.'
+}
+
+Table availability_exceptions [headercolor: #087662] {
+  date text [pk, not null, note: 'Data no formato AAAA-MM-DD.']
+  minutes real [not null, check: `minutes BETWEEN 0 AND 1440`]
+
+  Note: 'Proposta. Uma linha por data alterada. Remover a exceção restaura a rotina daquele dia.'
+}
+
+Table study_plans [headercolor: #564bac] {
+  id integer [pk]
+  term_id integer [unique, not null, ref: - terms.id]
+  revision integer [not null, default: 1, check: `revision >= 1`]
+  created_at text [not null]
+  starts_on text [not null]
+  speed real [not null, default: 2, check: `speed > 0`]
+  availability_json text [not null, note: 'Dias considerados com data e minutos, inclusive dias sem vídeos.']
+  guidance_json text [note: 'Proposta. Última orientação válida para esta revisão.']
+  guidance_at text
+  model text
+  latency_ms real [check: `latency_ms >= 0`]
+  input_tokens integer [check: `input_tokens >= 0`]
+  output_tokens integer [check: `output_tokens >= 0`]
+  Note: 'Até um plano vigente por trimestre. Substituir itens, incrementar a revisão, registrar a geração e limpar orientação e métricas na mesma transação.'
+}
+
+Table plan_items [headercolor: #564bac] {
+  plan_id integer [not null, ref: > study_plans.id]
+  micro_lesson_id integer [not null, ref: > micro_lessons.id]
+  plan_order integer [not null, check: `typeof(plan_order) = 'integer' AND plan_order > 0`]
+  planned_date text [not null]
+  planned_minutes real [not null, check: `planned_minutes > 0 AND planned_minutes <= 1440`]
+  indexes {
+    (plan_id, micro_lesson_id) [pk]
+    (plan_id, plan_order) [unique]
+  }
+  Note: 'A ordem e a duração planejadas permanecem até o recálculo. Ler a conclusão local e o título da microaula. Validar trimestre e capacidade do dia.'
+}
+
+Table materials [headercolor: #0c7185] {
+  id integer [pk]
+  original_name text [not null]
+  file_path text [not null, unique, note: 'Caminho relativo à pasta gerenciada fora do repositório.']
+  file_hash text [not null, unique, note: 'SHA-256 do conteúdo em bytes.']
+  kind text [not null, check: `kind IN ('map','slides','supplement','other')`]
+  Note: 'Uma cópia local por conteúdo. Desvincular uma aula preserva o arquivo usado em outras aulas.'
+}
+
+Table lesson_materials [headercolor: #0c7185] {
+  lesson_id integer [not null, ref: > lessons.id]
+  material_id integer [not null, ref: > materials.id]
+  indexes {
+    (lesson_id, material_id) [pk]
+  }
+  Note: 'Relação muitos para muitos entre aulas e PDFs. A automação futura reutiliza os mesmos vínculos.'
+}
+
+Table user_profile [headercolor: #865576] {
+  id integer [pk, check: `id = 1`]
+  personal_context text [not null]
+  Note: 'Perfil local opcional e editável em texto livre. O desempenho é calculado a partir das respostas.'
+}
+
+Table topics [headercolor: #436c2d] {
+  id integer [pk]
+  subject_id integer [not null, ref: > subjects.id]
+  name text [not null, check: `length(trim(name)) > 0`]
+  indexes {
+    (subject_id, name) [unique]
+  }
+  Note: 'Conteúdo de uma disciplina. Normalizar a grafia antes de gravar e conferir o tópico escolhido para cada questão.'
+}
+
+Table quizzes [headercolor: #98502b] {
+  id integer [pk]
+  subject_id integer [not null, ref: > subjects.id]
+  mode text [not null, check: `mode IN ('study','exam')`]
+  difficulty text [not null, check: `difficulty IN ('easy','medium','hard','mixed')`]
+  status text [not null, default: 'in_progress', check: `status IN ('in_progress','finished')`]
+  created_at text [not null]
+  finished_at text
+  model text
+  latency_ms real [check: `latency_ms >= 0`]
+  input_tokens integer [check: `input_tokens >= 0`]
+  output_tokens integer [check: `output_tokens >= 0`]
+  checks {
+    `(status = 'in_progress' AND finished_at IS NULL) OR (status = 'finished' AND finished_at IS NOT NULL AND finished_at >= created_at)`
+  }
+  Note: 'Histórico independente do plano. Gerar e validar o conjunto antes de salvar. Provas em andamento não afetam métricas visíveis.'
+}
+
+Table questions [headercolor: #98502b] {
+  id integer [pk]
+  quiz_id integer [not null, ref: > quizzes.id]
+  topic_id integer [not null, ref: > topics.id]
+  position integer [not null, check: `typeof(position) = 'integer' AND position > 0`]
+  statement text [not null]
+  alternatives_json text [not null, note: 'Alternativas identificadas por letras. Validar quantidade, unicidade e gabarito no serviço.']
+  correct_answer text [not null, check: `length(trim(correct_answer)) > 0`]
+  explanation text [not null]
+  sources_json text [not null, note: 'Referências validadas aos PDFs e páginas utilizados, sem caminhos locais.']
+  indexes {
+    (quiz_id, position) [unique]
+  }
+  Note: 'Um tópico principal da mesma disciplina do simulado. Preservar enunciado, alternativas e gabarito após validação. Controlar a exposição pela API.'
+}
+
+Table question_results [headercolor: #98502b] {
+  id integer [pk]
+  question_id integer [unique, not null, ref: - questions.id]
+  selected_answer text [not null, check: `length(trim(selected_answer)) > 0`]
+  answered_at text [not null]
+  Note: 'Uma confirmação por questão. Só inserir. Calcular o acerto comparando com o gabarito. Ordenar por answered_at e id decrescentes para a janela de 20.'
+}
