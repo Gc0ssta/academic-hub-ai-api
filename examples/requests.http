@@ -5,6 +5,43 @@
 ### Verificar a API (200)
 GET http://127.0.0.1:8000/health
 
+### Consultar a semana atual (404 se ainda não houver rotina)
+GET http://127.0.0.1:8000/availability/weekly
+
+### Substituir a semana inteira (200). Use dados de teste em banco separado.
+PUT http://127.0.0.1:8000/availability/weekly
+Content-Type: application/json
+
+{
+  "days": [
+    {"weekday": 0, "minutes": 120},
+    {"weekday": 1, "minutes": 60},
+    {"weekday": 2, "minutes": 60},
+    {"weekday": 3, "minutes": 60},
+    {"weekday": 4, "minutes": 60},
+    {"weekday": 5, "minutes": 0},
+    {"weekday": 6, "minutes": 0}
+  ]
+}
+
+### Definir zero somente para esta segunda-feira (200)
+PUT http://127.0.0.1:8000/availability/exceptions/2026-12-14
+Content-Type: application/json
+
+{"minutes": 0}
+
+### Listar as exceções cadastradas
+GET http://127.0.0.1:8000/availability/exceptions
+
+### Primeira segunda com 0 minutos e segunda seguinte com 120
+GET http://127.0.0.1:8000/availability?start=2026-12-14&end=2026-12-21
+
+### Remover o ajuste e restaurar os minutos semanais (204)
+DELETE http://127.0.0.1:8000/availability/exceptions/2026-12-14
+
+### Consultar somente o dia restaurado (120 minutos)
+GET http://127.0.0.1:8000/availability?start=2026-12-14&end=2026-12-14
+
 ### Cadastrar vídeo (201 na primeira execução; 409 se a posição já existir)
 POST http://127.0.0.1:8000/activities
 Content-Type: application/json

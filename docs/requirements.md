@@ -19,7 +19,7 @@ mesmo quando o plano detalhado termina no primeiro projeto.
 
 | Situação | Alcance |
 |---|---|
-| API atual, versão 0.5.0 | Cadastro manual de vídeos e revisões, progresso, sequência global, até sete dias por plano e histórico. A criação do plano exige um objetivo textual e tenta obter orientações do Gemini quando há configuração e o plano atende aos limites da integração. |
+| API atual, versão 0.6.0 | Cadastro manual de vídeos e revisões, progresso, rotina semanal persistente, exceções e consulta por período. A criação do plano ainda recebe até sete dias e um objetivo, mantém histórico e tenta obter orientações do Gemini quando possível. |
 | Decisões de produto | Um plano vigente por trimestre, recálculo manual, progresso local, PDFs gerenciados, orientações sob demanda e histórico de simulados por disciplina. |
 | A validar | Importação do portal, transição dos dados da versão anterior e detalhes de persistência das orientações. |
 

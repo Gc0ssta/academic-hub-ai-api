@@ -35,4 +35,17 @@ CREATE TABLE IF NOT EXISTS plan_items (
     PRIMARY KEY (plan_id, activity_id)
 );
 
+-- INT, em vez de INTEGER PRIMARY KEY, exige um dia explícito até na inserção.
+CREATE TABLE IF NOT EXISTS weekly_availability (
+    weekday INT PRIMARY KEY NOT NULL CHECK(typeof(weekday) = 'integer' AND weekday BETWEEN 0 AND 6),
+    minutes REAL NOT NULL CHECK(minutes BETWEEN 0 AND 1440)
+);
+
+CREATE TABLE IF NOT EXISTS availability_exceptions (
+    date TEXT PRIMARY KEY NOT NULL CHECK(
+        date BETWEEN '0001-01-01' AND '9999-12-31' AND date(date, '+0 days') IS date
+    ),
+    minutes REAL NOT NULL CHECK(minutes BETWEEN 0 AND 1440)
+);
+
 COMMIT;

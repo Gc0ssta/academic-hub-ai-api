@@ -15,6 +15,8 @@ O projeto usa Python, FastAPI, Pydantic, SQLite e o SDK oficial Google Gen AI.
 
 - Cadastro de vídeos e revisões com duração original e posição na sequência.
 - Consulta de atividades e atualização da conclusão.
+- Rotina semanal persistente, ajustes por data e consulta dos minutos disponíveis
+  em períodos de até 366 dias.
 - Planejamento de pendências inteiras em até sete dias, respeitando ordem e
   capacidade diária. A velocidade de reprodução afeta somente vídeos.
 - Orientações do Gemini com validação de formato e referências às atividades.
@@ -126,6 +128,36 @@ Para executá-lo, use o comando abaixo.
 .\.venv\Scripts\python.exe -m examples.planner_demo
 ```
 
+### Disponibilidade semanal
+
+Em [Swagger UI](http://127.0.0.1:8000/docs), abra **Disponibilidade**.
+Use `PUT /availability/weekly` para salvar os sete dias de uma vez. O exemplo
+substitui uma rotina anterior e mantém as exceções cadastradas.
+
+```json
+{
+  "days": [
+    {"weekday": 0, "minutes": 120},
+    {"weekday": 1, "minutes": 60},
+    {"weekday": 2, "minutes": 60},
+    {"weekday": 3, "minutes": 60},
+    {"weekday": 4, "minutes": 60},
+    {"weekday": 5, "minutes": 0},
+    {"weekday": 6, "minutes": 0}
+  ]
+}
+```
+
+1. Envie `{"minutes": 0}` em `PUT /availability/exceptions/2026-12-14`.
+2. Consulte `GET /availability?start=2026-12-14&end=2026-12-21`. A primeira
+   segunda-feira tem 0 minutos e a seguinte continua com 120.
+3. Remova a exceção com `DELETE /availability/exceptions/2026-12-14`.
+   Ao repetir a consulta, ambas as segundas têm 120 minutos.
+
+Essas operações funcionam sem Gemini. Para criar um plano, consulte até sete
+dias e use a lista retornada no campo `availability` de `POST /study-plans`.
+A criação continua recebendo as datas explicitamente e pode chamar o Gemini.
+
 ## API
 
 | Método e caminho | Finalidade | Sucesso |
@@ -134,13 +166,19 @@ Para executá-lo, use o comando abaixo.
 | `POST /activities` | Cadastrar uma atividade pendente | `201` |
 | `GET /activities` | Listar atividades por posição | `200` |
 | `PATCH /activities/{activity_id}` | Marcar ou desmarcar conclusão | `200` |
+| `GET /availability/weekly` | Consultar a rotina de segunda (0) a domingo (6) | `200` |
+| `PUT /availability/weekly` | Cadastrar ou substituir a semana completa | `200` |
+| `GET /availability/exceptions` | Listar os ajustes por data | `200` |
+| `PUT /availability/exceptions/{date}` | Definir os minutos de uma data específica | `200` |
+| `DELETE /availability/exceptions/{date}` | Remover o ajuste e restaurar o padrão semanal | `204` |
+| `GET /availability?start=...&end=...` | Calcular a disponibilidade com as exceções, incluindo as duas datas | `200` |
 | `POST /study-plans` | Calcular e salvar um plano | `201` |
 | `GET /study-plans/{plan_id}` | Recuperar um plano salvo | `200` |
 
-Erros tratados: `422` para entrada inválida, `409` para posição ocupada, `404`
-para recurso inexistente nas operações por ID e `503` para erro operacional do
-banco. `201` confirma que o plano foi salvo; o sucesso da IA é informado
-separadamente em `ai.status`.
+Erros tratados incluem `422` para entrada inválida, `409` para posição ocupada ou
+período solicitado sem rotina completa, `404` para recurso inexistente
+e `503` para erro operacional do banco. `201` confirma que o plano foi salvo.
+O sucesso da IA é informado separadamente em `ai.status`.
 
 ## Testes
 
@@ -149,7 +187,7 @@ separadamente em `ai.status`.
 .\.venv\Scripts\python.exe -m pip check
 ```
 
-A última execução registrada aprovou **145 testes**, com bancos temporários e SDK
+A última execução registrada aprovou **179 testes**, com bancos temporários e SDK
 simulado, sem chave real ou consumo do Gemini. A integração externa foi validada
 separadamente, com criação e recuperação de um plano com orientações reais.
 [Cenários, resultados e limites das verificações](docs/testing.md).
@@ -167,7 +205,7 @@ separadamente, com criação e recuperação de um plano com orientações reais
   do texto nem resistência completa a instruções maliciosas.
 - Sem edição geral/exclusão de atividades, paginação, migrações de banco ou
   controle de frequência de chamadas. A consulta de planos é feita por ID.
-- Sem faixas de horário, projetos/provas, rotina recorrente ou pré-requisitos
+- Sem faixas de horário, projetos/provas ou pré-requisitos
   automáticos. O planejador usa minutos por data e a ordem informada.
 
 [Regras e limites funcionais](docs/business-rules.md) ·
@@ -179,7 +217,7 @@ Os [registros de decisão arquitetural (ADRs)](docs/decisions/README.md)
 explicam as escolhas e as alternativas consideradas, como
 [por que o cronograma é calculado em Python](docs/decisions/003-planejamento-deterministico.md).
 
-### API atual · 0.5.0
+### API atual · 0.6.0
 
 | Documento | Conteúdo |
 |---|---|
@@ -190,7 +228,7 @@ explicam as escolhas e as alternativas consideradas, como
 
 ### Evolução planejada
 
-A API atual utiliza [três tabelas](app/schema.sql) e preserva os planos anteriores.
+A API atual utiliza [cinco tabelas](app/schema.sql) e preserva os planos anteriores.
 O modelo de 18 tabelas prevê um plano vigente por trimestre e histórico de
 simulados. Essa mudança ainda não foi implementada.
 

@@ -3,17 +3,18 @@
 [Requisitos](requirements.md) · [Modelo DBML](model.dbml) · [API atual](architecture.md) ·
 [Decisões de arquitetura](decisions/README.md)
 
-**Proposta para validação, sem migração aplicada.** O primeiro resultado útil é
+**Marco 1 implementado na API 0.6.0.** O objetivo do primeiro uso diário é
 abrir o dia, saber quais vídeos cabem e conferir o prazo do próximo projeto
 mesmo sem acesso ao portal ou ao Gemini. O planejamento é a primeira prioridade.
 
 ## O que existe e o que muda
 
-A API 0.5.0 usa `activities`, `study_plans` e `plan_items` em
-[app/schema.sql](../app/schema.sql). Ela recebe até sete dias e exige objetivo.
-A criação tenta gerar orientações, mantém os planos anteriores e a leitura
-ordena por posição atual da atividade. O [cálculo semanal](../app/availability.py)
-já aceita exceções, mas ainda não existe cadastro persistente dessa rotina.
+A API 0.6.0 mantém `activities`, `study_plans` e `plan_items` e acrescenta
+`weekly_availability` e `availability_exceptions` ao [esquema](../app/schema.sql).
+A [consulta por período](../app/availability_api.py) retorna a disponibilidade
+calculada. Criar um plano ainda exige objetivo e até sete dias explícitos,
+tenta gerar orientações e mantém planos anteriores. A leitura ordena pela
+posição atual da atividade.
 
 A evolução mantém um monólito modular. Uma aplicação FastAPI recebe as entradas,
 Pydantic valida os formatos, funções Python calculam o cronograma e os serviços
@@ -75,7 +76,7 @@ validação do anterior. A numeração indica ordem de trabalho, sem reservar ve
 
 | Marco | Inclui | Critério para avançar |
 |---|---|---|
-| 1 · Disponibilidade | Persistir a semana e exceções. Reutilizar a função já testada. | Após reiniciar, uma segunda com exceção de zero continua livre. Ao remover a exceção, voltam os minutos padrão. |
+| 1 · Disponibilidade · entregue | [Rotina e exceções em SQLite](../README.md#disponibilidade-semanal) | Após reiniciar, uma segunda com exceção de zero continua livre. Ao remover a exceção, voltam os minutos padrão. |
 | 2 · Trimestre local | Disciplinas, aulas, vídeos, progresso, calendário manual, fases e prova. Proposta de entrada inicial por lote local revisado. | Cadastrar duas disciplinas sem o portal, ajustar um prazo sem afetar a outra e reaproveitar aulas entre fases. |
 | 3 · Primeiro uso diário | Gerar, consultar e substituir o plano. Mostrar pendências, prazos e alternativas. Confirmar entregas, provas e recuperações. | Planejar mais de sete dias, parar no primeiro projeto e sinalizar o que não cabe. Adiantar um vídeo sem deslocar o dia seguinte. Recalcular sem chave de IA. |
 | 4 · Entrada pelo portal | Validar a leitura e a estabilidade dos IDs em uma disciplina antes de automatizar o trimestre. | Primeira importação opcional de marcas por disciplina. Uma segunda importação preserva progresso local e uma leitura incompleta não corrompe o catálogo. |

@@ -5,7 +5,7 @@ import sqlite3
 import pytest
 
 from app import database
-from app.schemas import ActivityCreate
+from app.schemas import ActivityCreate, WeeklyAvailability
 
 
 @pytest.fixture
@@ -20,14 +20,51 @@ def sample_activity(**changes):
     return ActivityCreate(**{**values, **changes})
 
 
-def test_schema_has_three_tables_and_foreign_keys_on_every_connection(db_path):
+def test_schema_has_five_tables_and_foreign_keys_on_every_connection(db_path):
     for _ in range(2):
         with database.connect(db_path) as connection:
             names = {row["name"] for row in connection.execute(
                 "SELECT name FROM sqlite_master WHERE type = 'table'",
             )}
-            assert {"activities", "study_plans", "plan_items"} <= names
+            assert names == {
+                "activities", "study_plans", "plan_items",
+                "weekly_availability", "availability_exceptions",
+            }
             assert connection.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize("weekday,minutes", [
+    (None, 60), (7, 60), (1.5, 60), (0, -1), (0, 1441),
+])
+def test_weekly_constraints_reject_invalid_rows(db_path, weekday, minutes):
+    with pytest.raises(sqlite3.IntegrityError):
+        with database.connect(db_path) as connection:
+            connection.execute("INSERT INTO weekly_availability VALUES (?, ?)", (weekday, minutes))
+
+
+@pytest.mark.parametrize("day,minutes", [
+    ("2026-02-29", 30), ("2026-1-1", 30), ("invalid", 30), ("2026-12-14", 1441),
+])
+def test_exception_constraints_reject_invalid_rows(db_path, day, minutes):
+    with pytest.raises(sqlite3.IntegrityError):
+        with database.connect(db_path) as connection:
+            connection.execute("INSERT INTO availability_exceptions VALUES (?, ?)", (day, minutes))
+
+
+def test_failure_on_sunday_rolls_back_the_entire_week(db_path):
+    def week(minutes):
+        return WeeklyAvailability(days=[{"weekday": i, "minutes": minutes} for i in range(7)])
+
+    original = database.save_weekly_availability(db_path, week(120))
+    with database.connect(db_path) as connection:
+        connection.execute(
+            """CREATE TRIGGER reject_sunday BEFORE UPDATE ON weekly_availability
+               WHEN NEW.weekday = 6
+               BEGIN SELECT RAISE(ABORT, 'sunday'); END"""
+        )
+    with pytest.raises(sqlite3.IntegrityError, match="sunday"):
+        database.save_weekly_availability(db_path, week(30))
+    assert database.get_weekly_availability(db_path) == original
 
 
 def test_sql_like_title_is_stored_as_data(db_path):

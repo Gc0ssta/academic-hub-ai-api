@@ -44,6 +44,23 @@ A diferença entre a primeira e a última data não pode exceder seis dias: o
 intervalo abrange no máximo sete dias corridos, inclusive. Datas passadas são
 aceitas para simulações reproduzíveis. A entrada pode estar fora de ordem.
 
+## Disponibilidade semanal
+
+- A rotina tem sete dias distintos, numerados de 0 (segunda) a 6 (domingo).
+  Substituir a semana exige os sete valores, inclusive dias sem tempo. Tanto
+  a rotina quanto as exceções aceitam frações de minuto entre 0 e 1.440.
+- Uma exceção substitui os minutos da data indicada, inclusive por zero.
+  Pode ser registrada antes da rotina. Uma nova semana mantém as exceções.
+  Remover o ajuste restaura o padrão vigente. Uma remoção sem ajuste retorna 404.
+- A consulta da semana ausente ou incompleta retorna 404. Consultar o
+  período nessa situação retorna 409 com instruções para configurar a rotina.
+  Uma semana completa de zeros é válida.
+- Usar datas de calendário no formato `AAAA-MM-DD`. O período inclui início e
+  fim e aceita até 366 dias por pedido para limitar o tamanho da resposta.
+  As datas podem ser iguais. Datas inválidas e intervalos invertidos retornam 422.
+- Consultar o período não grava datas calculadas, não altera planos e não chama
+  o Gemini. O limite de sete dias permanece na entrada dos planos de estudo.
+
 ## Distribuição diária
 
 1. Filtrar atividades concluídas e ordenar as pendentes por posição.
@@ -104,8 +121,8 @@ Os limites de contexto, formatos e motivos de indisponibilidade estão em
 ## Fora do escopo
 
 Não há alternância automática de disciplinas, hierarquia de aulas, dependências
-entre revisões e vídeos, projetos, provas, prazos de entrega, antecipação ou rotina
-recorrente. O usuário coloca revisões depois dos vídeos pela posição informada;
+entre revisões e vídeos, projetos, provas, prazos de entrega ou antecipação.
+O usuário coloca revisões depois dos vídeos pela posição informada;
 o sistema não infere esses vínculos.
 
 Também não há edição geral/exclusão de atividades, autenticação, interface própria

@@ -25,6 +25,7 @@ ou acessar o Gemini. O banco de uso local não é utilizado pela suíte.
 | `tests/test_api.py` | Cadastro, validação HTTP, ordenação, posição única, concorrência, conclusão e persistência |
 | `tests/test_database.py` | Restrições SQL, parâmetros, chaves estrangeiras e rollback |
 | `tests/test_availability.py` | Rotina semanal, exceções por data, recálculo, validação de minutos e distribuição com o planejador |
+| `tests/test_availability_api.py` | Rotas de disponibilidade, semana ausente ou incompleta, datas, persistência de exceção zero, remoção e integração com planos |
 | `tests/test_planner.py` | Sequência, capacidade, atividades inteiras, velocidade, progresso, datas e precisão |
 | `tests/test_gemini.py` | Contexto, estrutura, IDs, métricas e falhas do provedor |
 | `tests/test_study_plans.py` | Criação, recuperação, replanejamento, histórico e transações |
@@ -39,6 +40,18 @@ falha provocada depois das inserções e antes do commit confirma rollback de
 plano e itens, resposta `503` e preservação das atividades existentes.
 
 ## Resultados registrados
+
+Em **29/12/2026**, a API `0.6.0` passou nos **179 testes** com Python 3.12.0
+e SQLite 3.42.0. O `pip check` não detectou incompatibilidades. Os novos casos
+incluem uma falha forçada no domingo para verificar que a semana inteira é
+restaurada e uma consulta de 366 dias que inclui 29 de fevereiro.
+
+Em uma verificação adicional, dois processos sucessivos do Uvicorn usaram o
+mesmo banco temporário, criado com o esquema da versão 0.5.0 e dados fictícios.
+O plano anterior permaneceu igual após a criação das tabelas de disponibilidade.
+A exceção de 0 minuto persistiu no reinício e sua remoção restaurou os 120
+minutos da rotina. A integridade do banco e as chaves estrangeiras foram
+verificadas. Nenhuma dessas operações usou o Gemini real.
 
 Em **28/12/2026**, a suíte local passou nos **145 testes** com Python 3.12.0,
 incluindo 12 casos de disponibilidade. O `pip check` não detectou incompatibilidades.
@@ -68,6 +81,10 @@ de disponibilidade. São registros de validação, não resultados atualizados
 automaticamente por CI.
 
 ## Verificação manual
+
+Para testar a [disponibilidade semanal](../README.md#disponibilidade-semanal),
+use um banco de teste. Reinicie a API depois de definir a exceção e antes de
+removê-la. Consulte as duas segundas-feiras antes e depois da remoção.
 
 O [exemplo de uso](../README.md#uso) e os [pedidos HTTP](../examples/requests.http)
 cobrem cadastro, geração, consulta e progresso. Ao concluir uma atividade e gerar

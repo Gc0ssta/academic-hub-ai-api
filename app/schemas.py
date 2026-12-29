@@ -1,12 +1,14 @@
 """Formatos e regras de validação das entradas e respostas HTTP."""
 
+import re
 from datetime import date
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 SQLITE_MAX_INTEGER = 9_223_372_036_854_775_807
 DailyMinutes = Annotated[float, Field(ge=0, le=1440, allow_inf_nan=False, strict=True)]
+MAX_PERIOD_DAYS = 366
 
 
 class ActivityCreate(BaseModel):
@@ -43,6 +45,62 @@ class DayAvailability(BaseModel):
 
     date: date
     minutes: DailyMinutes
+
+
+class AvailabilityMinutes(BaseModel):
+    """Tempo disponível em um dia, em minutos."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    minutes: DailyMinutes
+
+
+class WeekdayAvailability(AvailabilityMinutes):
+    weekday: int = Field(ge=0, le=6, strict=True, description="0 = segunda-feira, 6 = domingo")
+
+
+class WeeklyAvailability(BaseModel):
+    """A semana inteira, com um único valor para cada dia."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    days: list[WeekdayAvailability] = Field(
+        min_length=7, max_length=7,
+        examples=[[{"weekday": day, "minutes": 120 if day < 5 else 0} for day in range(7)]],
+    )
+
+    @model_validator(mode="after")
+    def validate_weekdays(self) -> Self:
+        if len({day.weekday for day in self.days}) != 7:
+            raise ValueError("Informe cada dia da semana uma única vez.")
+        return self
+
+
+def _require_date_format(value: object) -> str:
+    # Impede que um número na URL seja interpretado como timestamp.
+    if isinstance(value, str) and re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", value):
+        return value
+    raise ValueError("Informe a data no formato AAAA-MM-DD.")
+
+
+CalendarDate = Annotated[date, BeforeValidator(_require_date_format)]
+
+
+class AvailabilityPeriod(BaseModel):
+    """Intervalo inclusivo consultado pela API de disponibilidade."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start: CalendarDate
+    end: CalendarDate
+
+    @model_validator(mode="after")
+    def validate_period(self) -> Self:
+        if self.end < self.start:
+            raise ValueError("A data final é anterior à inicial.")
+        if (self.end - self.start).days >= MAX_PERIOD_DAYS:
+            raise ValueError(f"Consulte no máximo {MAX_PERIOD_DAYS} dias por vez.")
+        return self
 
 
 class StudyPlanCreate(BaseModel):

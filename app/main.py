@@ -1,4 +1,4 @@
-"""Rotas HTTP de atividades e planos, com SQLite e orientações do Gemini."""
+"""API de atividades, disponibilidade e planos, com SQLite e orientações do Gemini."""
 
 import sqlite3
 from contextlib import asynccontextmanager
@@ -10,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from app import database, gemini
+from app.availability_api import create_availability_router
 from app.planner import build_plan
 from app.config import DATABASE_PATH
 from app.schemas import (
@@ -27,7 +28,7 @@ def create_app(database_path: Path = DATABASE_PATH) -> FastAPI:
 
     application = FastAPI(
         title="Academic Hub AI",
-        version="0.5.0",
+        version="0.6.0",
         lifespan=lifespan,
         description=(
             "Planos calculados em Python, orientações reais do Gemini e persistência SQLite. "
@@ -117,6 +118,7 @@ def create_app(database_path: Path = DATABASE_PATH) -> FastAPI:
             raise HTTPException(status_code=404, detail="Plano não encontrado.")
         return saved
 
+    application.include_router(create_availability_router(database_path))
     return application
 
 

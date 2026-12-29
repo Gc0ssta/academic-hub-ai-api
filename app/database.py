@@ -3,12 +3,13 @@
 import json
 import sqlite3
 from contextlib import contextmanager
+from datetime import date
 from pathlib import Path
 from typing import Iterator
 
 from app.schemas import (
-    ActivityCreate, ActivityRead, AIResult, PlannedDay, PlannedItem,
-    StudyPlanPreview, StudyPlanRead,
+    ActivityCreate, ActivityRead, AIResult, DayAvailability, PlannedDay, PlannedItem,
+    StudyPlanPreview, StudyPlanRead, WeeklyAvailability,
 )
 
 SCHEMA_FILE = Path(__file__).with_name("schema.sql")
@@ -35,6 +36,75 @@ def connect(database_path: Path) -> Iterator[sqlite3.Connection]:
 def initialize_database(database_path: Path) -> None:
     with connect(database_path) as connection:
         connection.executescript(SCHEMA_FILE.read_text(encoding="utf-8"))
+
+
+def _read_week(connection: sqlite3.Connection) -> WeeklyAvailability | None:
+    rows = connection.execute(
+        "SELECT weekday, minutes FROM weekly_availability ORDER BY weekday"
+    ).fetchall()
+    if len(rows) != 7:
+        return None
+    return WeeklyAvailability(days=[dict(row) for row in rows])
+
+
+def get_weekly_availability(database_path: Path) -> WeeklyAvailability | None:
+    with connect(database_path) as connection:
+        return _read_week(connection)
+
+
+def save_weekly_availability(database_path: Path, week: WeeklyAvailability) -> WeeklyAvailability:
+    """Grava os sete dias na mesma transação e preserva os ajustes por data."""
+    with connect(database_path) as connection:
+        connection.executemany(
+            """INSERT INTO weekly_availability (weekday, minutes) VALUES (?, ?)
+               ON CONFLICT(weekday) DO UPDATE SET minutes = excluded.minutes""",
+            [(day.weekday, day.minutes) for day in week.days],
+        )
+        saved = _read_week(connection)
+        assert saved is not None
+        return saved
+
+
+def save_availability_exception(database_path: Path, day: DayAvailability) -> None:
+    with connect(database_path) as connection:
+        connection.execute(
+            """INSERT INTO availability_exceptions (date, minutes) VALUES (?, ?)
+               ON CONFLICT(date) DO UPDATE SET minutes = excluded.minutes""",
+            (day.date.isoformat(), day.minutes),
+        )
+
+
+def delete_availability_exception(database_path: Path, day: date) -> bool:
+    with connect(database_path) as connection:
+        cursor = connection.execute(
+            "DELETE FROM availability_exceptions WHERE date = ?", (day.isoformat(),)
+        )
+        return cursor.rowcount == 1
+
+
+def _read_exceptions(
+    connection: sqlite3.Connection, start: date, end: date,
+) -> list[DayAvailability]:
+    rows = connection.execute(
+        """SELECT date, minutes FROM availability_exceptions
+           WHERE date BETWEEN ? AND ? ORDER BY date""",
+        (start.isoformat(), end.isoformat()),
+    )
+    return [DayAvailability(**dict(row)) for row in rows]
+
+
+def list_availability_exceptions(database_path: Path) -> list[DayAvailability]:
+    with connect(database_path) as connection:
+        return _read_exceptions(connection, date.min, date.max)
+
+
+def get_availability_inputs(
+    database_path: Path, start: date, end: date,
+) -> tuple[WeeklyAvailability | None, list[DayAvailability]]:
+    with connect(database_path) as connection:
+        # Os dois SELECTs devem enxergar o mesmo estado, mesmo com gravações simultâneas.
+        connection.execute("BEGIN")
+        return _read_week(connection), _read_exceptions(connection, start, end)
 
 
 def create_activity(database_path: Path, activity: ActivityCreate) -> ActivityRead:

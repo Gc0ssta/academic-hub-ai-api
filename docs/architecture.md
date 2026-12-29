@@ -13,6 +13,7 @@ persistência e acesso ao Gemini. O planejador não depende de HTTP, banco ou re
 | `app/main.py` | Fábrica `create_app`, inicialização, rotas e tratamento de erros HTTP |
 | `app/schemas.py` | Modelos Pydantic de entrada, cálculo e resposta |
 | `app/availability.py` | Cálculo local dos minutos por data a partir da rotina semanal e das exceções |
+| `app/availability_api.py` | Rotas de configuração e de consulta por período |
 | `app/planner.py` | Distribuição determinística de atividades por data |
 | `app/database.py` | Conexões, consultas parametrizadas e transações SQLite |
 | `app/schema.sql` | Tabelas, restrições e relacionamentos |
@@ -62,8 +63,11 @@ No [exemplo local](../examples/planner_demo.py), `gerar_disponibilidades_periodo
 converte a rotina de segunda (0) a domingo (6) em uma lista de `DayAvailability`.
 O intervalo inclui as datas inicial e final. Uma exceção substitui os minutos
 apenas na data indicada, inclusive quando vale zero. A rotina fica intacta.
-O cálculo pode abranger várias semanas. A rota `POST /study-plans` continua
-recebendo até sete dias corridos por plano, sem cadastrar a rotina no SQLite.
+O cálculo pode abranger várias semanas. A rota `GET /availability` lê a
+rotina persistida e os ajustes do intervalo na mesma transação de leitura.
+Ela chama a mesma função do exemplo e devolve até 366 datas por consulta.
+A rota `POST /study-plans` continua recebendo até sete dias corridos por plano
+no campo `availability`. O cadastro da rotina é independente dessa rota.
 
 `build_plan` recebe modelos validados e não modifica seus argumentos. A mesma
 entrada produz o mesmo cronograma. `estimate_units` calcula a duração efetiva:
@@ -89,6 +93,16 @@ inicializado no ciclo de vida da aplicação; importar `app.main` não cria o ba
 | `activities` | Dados das atividades, posição única e conclusão |
 | `study_plans` | Objetivo, velocidade, capacidades, IDs sem espaço, resultado da IA e métricas |
 | `plan_items` | Relação entre plano, atividade, data e minutos reservados |
+| `weekly_availability` | Uma linha por dia da semana, com segunda-feira igual a 0 |
+| `availability_exceptions` | Ajuste único por data no formato AAAA-MM-DD |
+
+Ao iniciar sobre uma base 0.5.0, o SQLite cria as duas tabelas de disponibilidade
+sem substituir as três anteriores. Uma semana ainda não configurada não tem
+valores presumidos. O Pydantic exige os sete dias distintos. A aplicação usa
+`executemany` em uma transação para inserir ou atualizar as sete linhas.
+Uma falha no último dia também desfaz a alteração dos seis primeiros.
+Cada ajuste por data usa `ON CONFLICT` para substituir apenas os minutos
+daquela data. Remover um ajuste expõe novamente a rotina vigente.
 
 Cada operação abre sua própria conexão, ativa `PRAGMA foreign_keys = ON` e a
 fecha ao terminar. O contexto da conexão confirma a transação em sucesso ou
